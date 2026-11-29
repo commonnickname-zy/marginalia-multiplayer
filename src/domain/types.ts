@@ -1,0 +1,71 @@
+/** ISO-8601 timestamp string, as used on the wire. */
+export type IsoTimestamp = string;
+
+/** Hex-encoded SHA-256 of the entire EPUB file, computed in the browser. */
+export type FileSha256 = string;
+
+export type MemberRole = 'owner' | 'member';
+
+export interface Library {
+  id: string;
+  name: string;
+  createdAt: IsoTimestamp;
+}
+
+/** Shared (server-side) book metadata. Never contains EPUB bytes or covers. */
+export interface Book {
+  id: string;
+  libraryId: string;
+  title: string;
+  author?: string;
+  description?: string;
+  fileSha256: FileSha256;
+  addedBy: string;
+  createdAt: IsoTimestamp;
+}
+
+/** A passage-anchored thread. `cfiRange` is the authoritative location; never store pixels. */
+export interface Annotation {
+  id: string;
+  bookId: string;
+  createdBy: string;
+  cfiRange: string;
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  createdAt: IsoTimestamp;
+  deletedAt?: IsoTimestamp;
+}
+
+/** Root note and replies are both comments; `parentId` is unset for the root. */
+export interface Comment {
+  id: string;
+  annotationId: string;
+  authorId: string;
+  parentId?: string;
+  /** Plain text only; never render as HTML. */
+  body: string;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+  deletedAt?: IsoTimestamp;
+}
+
+/** Device-local copy of an imported EPUB, keyed by file hash. */
+export interface LocalBook {
+  fileSha256: FileSha256;
+  epubBlob: Blob;
+  importedAt: IsoTimestamp;
+  title?: string;
+  author?: string;
+}
+
+export type ReaderTheme = 'light' | 'sepia' | 'dark';
+
+/** Device-local, per-book settings. Never synchronized. */
+export interface LocalPreferences {
+  fileSha256: FileSha256;
+  lastLocationCfi?: string;
+  fontSizePx: number;
+  textWidthPx: number;
+  theme: ReaderTheme;
+}

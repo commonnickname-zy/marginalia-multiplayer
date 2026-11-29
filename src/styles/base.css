@@ -1,0 +1,133 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  display: grid;
+  height: 100vh;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--margin-width);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'header header header'
+    'sidebar reader margin';
+}
+
+.app-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.app-title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.app-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.app-file__info {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-sidebar {
+  grid-area: sidebar;
+  min-height: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border-right: 1px solid var(--color-border);
+}
+
+.app-reader {
+  grid-area: reader;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-margin {
+  grid-area: margin;
+  min-height: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border-left: 1px solid var(--color-border);
+}
+
+/* EPUB.js needs a definite height to size its scrolling container. */
+.reader-host {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.reader-empty {
+  max-width: var(--reading-width);
+  margin: var(--space-5) auto;
+  padding: 0 var(--space-4);
+  font-family: var(--font-reading);
+  font-size: 1.125rem;
+}
+
+.section-label {
+  margin: 0 0 var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.muted {
+  color: var(--color-ink-muted);
+  font-size: 0.875rem;
+}
+
+/* Narrow-screen fallback: stack panels; full mobile design is out of scope. */
+@media (max-width: 960px) {
+  .app-shell {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'header' 'sidebar' 'reader' 'margin';
+    grid-template-rows: auto;
+  }
+
+  .reader-host {
+    flex: none;
+    height: 70vh;
+  }
+
+  .app-sidebar,
+  .app-margin {
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+}

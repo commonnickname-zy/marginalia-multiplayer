@@ -1,0 +1,24 @@
+:root {
+  --color-bg: #f6f1e7;
+  --color-surface: #fffdf8;
+  --color-ink: #2b2620;
+  --color-ink-muted: #6b6359;
+  --color-border: #ddd3c1;
+  --color-accent: #7a3e2b;
+  --color-accent-ink: #fffdf8;
+  --color-focus: #1b5fb4;
+
+  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-reading: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+
+  --radius: 6px;
+  --reading-width: 42rem;
+  --sidebar-width: 14rem;
+  --margin-width: 20rem;
+}
