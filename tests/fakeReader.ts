@@ -1,6 +1,17 @@
 import { vi } from 'vitest';
-import type { LocalNote, LocalReply } from '../src/domain/types';
+import type {
+  LocalBook,
+  LocalNote,
+  LocalPreferences,
+  LocalReply,
+  ShelfBook,
+} from '../src/domain/types';
 import type { NoteRepository } from '../src/annotations/noteRepository';
+import type {
+  LocalBookRepository,
+  PreferencesRepository,
+  ShelfRepository,
+} from '../src/library/repositories';
 import type {
   AnchorMeasurement,
   ReaderAdapter,
@@ -78,6 +89,12 @@ export class MemoryNoteRepository implements NoteRepository {
     this.notes.push(note);
   }
 
+  async countsByBook(): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const { fileSha256 } of this.notes) counts[fileSha256] = (counts[fileSha256] ?? 0) + 1;
+    return counts;
+  }
+
   async addReply(noteId: string, reply: LocalReply): Promise<LocalNote> {
     const index = this.notes.findIndex((n) => n.id === noteId);
     const note = this.notes[index];
@@ -87,3 +104,62 @@ export class MemoryNoteRepository implements NoteRepository {
     return updated;
   }
 }
+
+export class MemoryShelfRepository implements ShelfRepository {
+  books: ShelfBook[] = [];
+
+  async list(): Promise<ShelfBook[]> {
+    return [...this.books];
+  }
+
+  async add(book: ShelfBook): Promise<void> {
+    if (this.books.some((b) => b.fileSha256 === book.fileSha256)) throw new Error('duplicate');
+    this.books.push(book);
+  }
+}
+
+export class MemoryLocalBookRepository implements LocalBookRepository {
+  books = new Map<string, LocalBook>();
+
+  async get(fileSha256: string): Promise<LocalBook | undefined> {
+    return this.books.get(fileSha256);
+  }
+
+  async listHashes(): Promise<string[]> {
+    return [...this.books.keys()];
+  }
+
+  async put(book: LocalBook): Promise<void> {
+    this.books.set(book.fileSha256, book);
+  }
+
+  async delete(fileSha256: string): Promise<void> {
+    this.books.delete(fileSha256);
+  }
+}
+
+export class MemoryPreferencesRepository implements PreferencesRepository {
+  saved = new Map<string, LocalPreferences>();
+
+  async get(fileSha256: string): Promise<LocalPreferences | undefined> {
+    return this.saved.get(fileSha256);
+  }
+
+  async put(preferences: LocalPreferences): Promise<void> {
+    this.saved.set(preferences.fileSha256, preferences);
+  }
+}
+
+/** In-memory library services; the title comes from the file name. */
+export function memoryLibrary() {
+  return {
+    shelf: new MemoryShelfRepository(),
+    localBooks: new MemoryLocalBookRepository(),
+    preferences: new MemoryPreferencesRepository(),
+    readMetadata: vi.fn(async (blob: Blob) => ({
+      title: (blob as File).name.replace(/\.epub$/, ''),
+      author: 'A. Writer',
+    })),
+  };
+}
+export type MemoryLibrary = ReturnType<typeof memoryLibrary>;

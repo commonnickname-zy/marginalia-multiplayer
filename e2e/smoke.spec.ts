@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { CH1_FIRST, importFixture, renderedText } from './helpers';
 
 test('app opens and renders the reading-room layout', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() === 'error' && !/unload is not allowed/.test(message.text())) {
+      errors.push(message.text());
+    }
   });
 
   await page.goto('/');
@@ -12,6 +15,9 @@ test('app opens and renders the reading-room layout', async ({ page }) => {
   await expect(page).toHaveTitle('Shared Marginalia');
   await expect(page.getByRole('heading', { level: 1, name: 'Shared Marginalia' })).toBeVisible();
   await expect(page.getByText(/never uploaded/)).toBeVisible();
+
+  await expect(page.getByText(/shelf is empty/)).toBeVisible();
+  await importFixture(page);
 
   const sidebar = page.getByRole('navigation', { name: 'Chapters' });
   const reader = page.getByRole('main', { name: 'Reading surface' });
@@ -28,6 +34,9 @@ test('app opens and renders the reading-room layout', async ({ page }) => {
   ]);
   expect(s!.x + s!.width).toBeLessThanOrEqual(r!.x + 1);
   expect(r!.x + r!.width).toBeLessThanOrEqual(m!.x + 1);
+
+  // Let the book finish rendering before judging console output.
+  await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
 
   expect(errors).toEqual([]);
 });

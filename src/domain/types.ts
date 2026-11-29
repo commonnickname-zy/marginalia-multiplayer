@@ -50,6 +50,19 @@ export interface Comment {
   deletedAt?: IsoTimestamp;
 }
 
+/**
+ * Shelf entry: the metadata a library would share about a book. Holds no EPUB bytes or covers.
+ * Stage 3 keeps it on this device; Stage 4 moves it behind the hosted API.
+ */
+export interface ShelfBook {
+  id: string;
+  title: string;
+  author?: string;
+  /** Identity of the one exact file this entry stands for. */
+  fileSha256: FileSha256;
+  addedAt: IsoTimestamp;
+}
+
 /** Device-local copy of an imported EPUB, keyed by file hash. */
 export interface LocalBook {
   fileSha256: FileSha256;
@@ -90,5 +103,5 @@ export interface LocalPreferences {
   lastLocationCfi?: string;
   fontSizePx: number;
   textWidthPx: number;
-  theme: ReaderTheme;
+  theme?: ReaderTheme;
 }

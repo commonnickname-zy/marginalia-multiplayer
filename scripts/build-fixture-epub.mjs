@@ -110,11 +110,11 @@ const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
 `;
 
 // `dir` is where chapters and the stylesheet live, `navDir` where nav.xhtml lives (OPF-relative).
-const contentOpf = (dir, navDir) => `<?xml version="1.0" encoding="UTF-8"?>
+const contentOpf = (dir, navDir, title) => `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:5b1c3f0e-6d6a-4c52-9a53-2f5d0a7f3c11</dc:identifier>
-    <dc:title>The Lantern Index (Synthetic Test Book)</dc:title>
+    <dc:title>${escapeXml(title)}</dc:title>
     <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
@@ -138,12 +138,12 @@ p { margin: 0 0 1em; }
 const stored = { level: 0, mtime: FIXED_MTIME };
 const deflated = { level: 9, mtime: FIXED_MTIME };
 
-function buildArchive({ dir, navDir, navPrefix }) {
+function buildArchive({ dir, navDir, navPrefix, title }) {
   // The EPUB spec requires `mimetype` to be the first entry and stored uncompressed.
   return zipSync({
     mimetype: [strToU8('application/epub+zip'), stored],
     'META-INF/container.xml': [strToU8(containerXml), deflated],
-    'OEBPS/content.opf': [strToU8(contentOpf(dir, navDir)), deflated],
+    'OEBPS/content.opf': [strToU8(contentOpf(dir, navDir, title)), deflated],
     [`OEBPS/${navDir}nav.xhtml`]: [strToU8(navXhtml(navPrefix)), deflated],
     [`OEBPS/${dir}style.css`]: [strToU8(styleCss), deflated],
     ...Object.fromEntries(
@@ -153,9 +153,19 @@ function buildArchive({ dir, navDir, navPrefix }) {
 }
 
 const outputs = {
-  'synthetic-lantern.epub': { dir: '', navDir: '', navPrefix: '' },
+  'synthetic-lantern.epub': {
+    dir: '',
+    navDir: '',
+    navPrefix: '',
+    title: 'The Lantern Index (Synthetic Test Book)',
+  },
   // Real-world layout: nav.xhtml lives elsewhere, so its hrefs are not OPF-relative.
-  'synthetic-nested-toc.epub': { dir: 'Text/', navDir: 'Nav/', navPrefix: '../Text/' },
+  'synthetic-nested-toc.epub': {
+    dir: 'Text/',
+    navDir: 'Nav/',
+    navPrefix: '../Text/',
+    title: 'The Lantern Index (Nested Navigation)',
+  },
 };
 
 mkdirSync(fixturesDir, { recursive: true });

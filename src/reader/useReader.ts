@@ -29,10 +29,12 @@ export function useReader(
   blob: Blob | null,
   preferences: ReaderPreferences,
   createReader: () => ReaderAdapter,
+  startCfi?: string,
 ): UseReader {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const readerRef = useRef<ReaderAdapter | null>(null);
   const preferencesRef = useRef(preferences);
+  const startCfiRef = useRef(startCfi);
   const [adapter, setAdapter] = useState<ReaderAdapter | null>(null);
   const [status, setStatus] = useState<ReaderStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export function useReader(
     reader.setPreferences(preferencesRef.current);
 
     reader
-      .open(blob, container)
+      .open(blob, container, startCfiRef.current ? { startCfi: startCfiRef.current } : {})
       .then(async () => {
         if (cancelled) return;
         setToc(await reader.getToc());

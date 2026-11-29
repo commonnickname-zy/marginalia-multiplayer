@@ -1,0 +1,55 @@
+import { Book } from 'epubjs';
+import { ReaderError } from './ReaderAdapter';
+
+export interface EpubMetadata {
+  title?: string;
+  author?: string;
+}
+
+const READ_TIMEOUT_MS = 15_000;
+const MAX_FIELD_LENGTH = 200;
+
+const clean = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/\s+/g, ' ').trim().slice(0, MAX_FIELD_LENGTH);
+  return text || undefined;
+};
+
+/**
+ * Reads the title and author from the package file. Rejects with `ReaderError('corrupt')` if the
+ * bytes are not an openable EPUB. The values are untrusted text.
+ */
+export async function readEpubMetadata(epub: Blob): Promise<EpubMetadata> {
+  const book = new Book();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Timed out reading EPUB')), READ_TIMEOUT_MS);
+    });
+    const metadata = await Promise.race([
+      (async () => {
+        await book.open(await epub.arrayBuffer(), 'binary');
+        // Destroying a book while EPUB.js still has work in flight makes that work throw.
+        await book.opened;
+        return book.loaded.metadata;
+      })(),
+      timeout,
+    ]);
+    const title = clean(metadata.title);
+    const author = clean(metadata.creator);
+    return { ...(title ? { title } : {}), ...(author ? { author } : {}) };
+  } catch (cause) {
+    throw new ReaderError(
+      'corrupt',
+      'This file could not be opened as an EPUB. It may be damaged or not an EPUB.',
+      { cause },
+    );
+  } finally {
+    clearTimeout(timer);
+    try {
+      book.destroy();
+    } catch {
+      // nothing useful to do if EPUB.js cannot tear down a half-opened book
+    }
+  }
+}

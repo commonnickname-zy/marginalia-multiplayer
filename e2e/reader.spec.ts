@@ -90,7 +90,7 @@ test.describe('local EPUB reader', () => {
 
   test('navigates when the nav document is not in the package directory', async ({ page }) => {
     await page.goto('/');
-    await page.locator('input[type="file"]').setInputFiles(nestedTocFixturePath);
+    await page.getByLabel('EPUB file', { exact: true }).setInputFiles(nestedTocFixturePath);
 
     const nav = page.getByRole('navigation', { name: 'Chapters' });
     await expect(nav.getByRole('button', { name: CH3_TITLE })).toBeVisible();
@@ -174,7 +174,7 @@ test.describe('local EPUB reader', () => {
 
   test('shows a clear error for a file that is not a valid EPUB', async ({ page }) => {
     await page.goto('/');
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.getByLabel('EPUB file', { exact: true }).setInputFiles({
       name: 'broken.epub',
       mimeType: 'application/epub+zip',
       buffer: Buffer.from('this is not a zip archive'),

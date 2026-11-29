@@ -1,22 +1,49 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
+import type { LocalNote } from '../src/domain/types';
 import { ReaderError } from '../src/reader/ReaderAdapter';
-import { FakeReader, MemoryNoteRepository } from './fakeReader';
+import { FakeReader, MemoryNoteRepository, memoryLibrary, type MemoryLibrary } from './fakeReader';
 
-vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async () => 'a'.repeat(64)) }));
+// The fake hash depends only on the file name, so "same file" and "different edition" are easy to say.
+const fakeHash = (blob: Blob) =>
+  Array.from((blob as File).name)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
+    .join('')
+    .padEnd(64, '0')
+    .slice(0, 64);
+vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async (blob: Blob) => fakeHash(blob)) }));
 
-const epubFile = () => new File(['bytes'], 'book.epub', { type: 'application/epub+zip' });
+const epubFile = (name = 'book.epub') =>
+  new File(['bytes'], name, { type: 'application/epub+zip' });
 
-async function importBook(reader: FakeReader) {
+function renderApp(
+  reader: FakeReader,
+  library: MemoryLibrary = memoryLibrary(),
+  notes = new MemoryNoteRepository(),
+) {
   const user = userEvent.setup();
-  const view = render(
-    <App createReader={() => reader} noteRepository={new MemoryNoteRepository()} />,
-  );
-  await user.upload(screen.getByLabelText('EPUB file'), epubFile());
-  return { user, unmount: view.unmount };
+  const view = render(<App createReader={() => reader} noteRepository={notes} library={library} />);
+  return { user, library, notes, unmount: view.unmount };
 }
+
+async function importBook(reader: FakeReader, name = 'book.epub') {
+  const app = renderApp(reader);
+  await app.user.upload(screen.getByLabelText('EPUB file'), epubFile(name));
+  return app;
+}
+
+const note = (fileSha256: string, id: string): LocalNote => ({
+  id,
+  fileSha256,
+  cfiRange: 'epubcfi(/6/2!/4/2,/1:0,/1:5)',
+  quote: 'Hello',
+  pseudonym: 'You',
+  body: 'Nice',
+  createdAt: '2020-01-01T00:00:00.000Z',
+  replies: [],
+});
 
 describe('App', () => {
   let reader: FakeReader;
@@ -24,23 +51,29 @@ describe('App', () => {
     reader = new FakeReader();
   });
 
-  it('renders the reading-room regions and an empty state before import', () => {
-    render(<App createReader={() => reader} noteRepository={new MemoryNoteRepository()} />);
+  it('shows an empty shelf before any import', async () => {
+    renderApp(reader);
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Shared Marginalia' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
-    expect(screen.getByRole('main', { name: 'Reading surface' })).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Margin notes' })).toBeInTheDocument();
+    expect(await screen.findByText(/shelf is empty/)).toBeInTheDocument();
     expect(screen.getByText(/never uploaded/)).toBeInTheDocument();
     expect(reader.open).not.toHaveBeenCalled();
+  });
+
+  it('opens a new book into the reading room with chapters, text and margin regions', async () => {
+    await importBook(reader);
+
+    expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
+    expect(screen.getByRole('main', { name: 'Reading surface' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Margin notes' })).toBeInTheDocument();
   });
 
   it('shows the file hash, opens the book into the container, and lists chapters', async () => {
     await importBook(reader);
 
-    expect(await screen.findByTestId('file-sha256')).toHaveTextContent('a'.repeat(64));
+    expect(await screen.findByTestId('file-sha256')).toHaveTextContent(fakeHash(epubFile()));
     expect(await screen.findByRole('button', { name: 'Two' })).toBeInTheDocument();
     expect(reader.open).toHaveBeenCalledOnce();
     const [blob, container] = reader.open.mock.calls[0]!;
@@ -113,5 +146,165 @@ describe('App', () => {
     await screen.findByRole('button', { name: 'One' });
     unmount();
     expect(reader.close).toHaveBeenCalled();
+  });
+
+  describe('shelf', () => {
+    const seededBook = (library: MemoryLibrary, onDevice: boolean) => {
+      const file = epubFile();
+      const fileSha256 = fakeHash(file);
+      library.shelf.books.push({
+        id: 'b1',
+        title: 'Lantern',
+        fileSha256,
+        addedAt: '2020-01-01T00:00:00.000Z',
+      });
+      if (onDevice) {
+        library.localBooks.books.set(fileSha256, {
+          fileSha256,
+          epubBlob: file,
+          importedAt: '2020-01-01T00:00:00.000Z',
+        });
+      }
+      return fileSha256;
+    };
+
+    it('does not add a file that is not an EPUB', async () => {
+      const library = memoryLibrary();
+      library.readMetadata.mockRejectedValueOnce(
+        new ReaderError('corrupt', 'This file could not be opened as an EPUB.'),
+      );
+      const { user } = renderApp(reader, library);
+      await user.upload(screen.getByLabelText('EPUB file'), epubFile('bad.epub'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be opened as an EPUB');
+      expect(library.shelf.books).toEqual([]);
+      expect(library.localBooks.books.size).toBe(0);
+      expect(reader.open).not.toHaveBeenCalled();
+    });
+
+    it('lists each book with its note count and whether this device holds it', async () => {
+      const notes = new MemoryNoteRepository();
+      notes.notes = [note(fakeHash(epubFile()), 'n1'), note(fakeHash(epubFile()), 'n2')];
+      const library = memoryLibrary();
+      const { user } = renderApp(reader, library, notes);
+      await user.upload(screen.getByLabelText('EPUB file'), epubFile());
+      await screen.findByRole('navigation', { name: 'Chapters' });
+      await user.upload(screen.getByLabelText('EPUB file'), epubFile('other.epub'));
+      await waitFor(() => expect(reader.open).toHaveBeenCalledTimes(2));
+      expect((reader.open.mock.calls[1]![0] as File).name).toBe('other.epub');
+      library.localBooks.books.delete(fakeHash(epubFile('other.epub')));
+
+      await user.click(screen.getByRole('button', { name: /Shelf/ }));
+      const cards = await screen.findAllByRole('listitem');
+      expect(cards).toHaveLength(2);
+      expect(cards[0]).toHaveTextContent('book');
+      expect(cards[0]).toHaveTextContent('On this device');
+      expect(cards[0]).toHaveTextContent('2 notes');
+      expect(cards[1]).toHaveTextContent('other');
+      expect(cards[1]).toHaveTextContent('Not on this device');
+      expect(cards[1]).toHaveTextContent('0 notes');
+    });
+
+    it('offers "Import your copy" for a placeholder and rejects a different edition', async () => {
+      const library = memoryLibrary();
+      seededBook(library, false);
+      const { user } = renderApp(reader, library);
+      await user.click(await screen.findByRole('button', { name: /Lantern/ }));
+      const detail = screen.getByRole('region', { name: 'Details for Lantern' });
+      expect(detail).toHaveTextContent('does not have the book file');
+      expect(within(detail).queryByRole('button', { name: 'Read' })).not.toBeInTheDocument();
+
+      await user.upload(within(detail).getByLabelText('Your copy of Lantern'), epubFile('x.epub'));
+      expect(await within(detail).findByRole('alert')).toHaveTextContent('different edition');
+      expect(library.localBooks.books.size).toBe(0);
+
+      await user.upload(within(detail).getByLabelText('Your copy of Lantern'), epubFile());
+      await user.click(await within(detail).findByRole('button', { name: 'Read' }));
+      expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
+      expect(reader.open).toHaveBeenCalledOnce();
+    });
+
+    it('asks for the file when the local copy has disappeared, keeping the notes', async () => {
+      const library = memoryLibrary();
+      const sha = seededBook(library, true);
+      const notes = new MemoryNoteRepository();
+      notes.notes = [note(sha, 'n1')];
+      const { user } = renderApp(reader, library, notes);
+      await user.click(await screen.findByRole('button', { name: /Lantern/ }));
+      library.localBooks.books.clear(); // browser storage cleared after the shelf was read
+      await user.click(screen.getByRole('button', { name: 'Read' }));
+
+      expect(await screen.findByText(/does not have the file for this book/)).toBeInTheDocument();
+      expect(reader.open).not.toHaveBeenCalled();
+      expect(notes.notes).toHaveLength(1);
+      await user.upload(screen.getByLabelText('Your copy of Lantern'), epubFile());
+      expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
+    });
+
+    it('never opens a stored copy whose bytes do not match the book', async () => {
+      const library = memoryLibrary();
+      const sha = seededBook(library, true);
+      library.localBooks.books.set(sha, {
+        fileSha256: sha,
+        epubBlob: epubFile('other.epub'), // wrong edition filed under this book's hash
+        importedAt: '2020-01-01T00:00:00.000Z',
+      });
+      const { user } = renderApp(reader, library);
+      await user.click(await screen.findByRole('button', { name: /Lantern/ }));
+      await user.click(screen.getByRole('button', { name: 'Read' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('does not match this book');
+      expect(reader.open).not.toHaveBeenCalled();
+      expect(screen.queryByRole('navigation', { name: 'Chapters' })).not.toBeInTheDocument();
+
+      await user.upload(screen.getByLabelText('Your copy of Lantern'), epubFile());
+      expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
+      expect(library.localBooks.books.get(sha)?.epubBlob).toHaveProperty('name', 'book.epub');
+    });
+
+    it('removing the local copy keeps the shelf entry and its notes', async () => {
+      const library = memoryLibrary();
+      const sha = seededBook(library, true);
+      const notes = new MemoryNoteRepository();
+      notes.notes = [note(sha, 'n1')];
+      const { user } = renderApp(reader, library, notes);
+      await user.click(await screen.findByRole('button', { name: /Lantern/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove from this device' }));
+
+      expect(await screen.findByText('Not on this device')).toBeInTheDocument();
+      expect(library.localBooks.books.size).toBe(0);
+      expect(library.shelf.books).toHaveLength(1);
+      expect(notes.notes).toHaveLength(1);
+    });
+
+    it('restores the saved text settings and position, and saves them when leaving', async () => {
+      const library = memoryLibrary();
+      const sha = seededBook(library, true);
+      library.preferences.saved.set(sha, {
+        fileSha256: sha,
+        fontSizePx: 24,
+        textWidthPx: 520,
+        lastLocationCfi: 'epubcfi(/6/4!/4/2:0)',
+      });
+      const { user } = renderApp(reader, library);
+      await user.click(await screen.findByRole('button', { name: /Lantern/ }));
+      await user.click(screen.getByRole('button', { name: 'Read' }));
+      await screen.findByRole('navigation', { name: 'Chapters' });
+
+      expect(reader.open).toHaveBeenCalledWith(expect.any(Blob), expect.anything(), {
+        startCfi: 'epubcfi(/6/4!/4/2:0)',
+      });
+      expect(reader.setPreferences).toHaveBeenCalledWith({ fontSizePx: 24, textWidthPx: 520 });
+
+      reader.locationListener?.({ cfi: 'epubcfi(/6/6!/4/10:0)', chapterHref: 'two.xhtml' });
+      await user.click(screen.getByRole('button', { name: /Shelf/ }));
+      await waitFor(() =>
+        expect(library.preferences.saved.get(sha)).toMatchObject({
+          fontSizePx: 24,
+          textWidthPx: 520,
+          lastLocationCfi: 'epubcfi(/6/6!/4/10:0)',
+        }),
+      );
+    });
   });
 });

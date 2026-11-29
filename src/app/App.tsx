@@ -1,144 +1,99 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/noteRepository';
-import { useNotes } from '../annotations/useNotes';
-import { sha256Hex } from '../books/hash';
-import { Button } from '../components/Button';
-import { MarginNotes } from '../components/MarginNotes';
-import { SelectionPanel } from '../components/SelectionPanel';
-import { TocList } from '../components/TocList';
-import { TypographyControls } from '../components/TypographyControls';
+import { AppHeader, SingleColumnShell } from '../components/AppHeader';
+import { Shelf } from '../components/Shelf';
+import type { ShelfBook } from '../domain/types';
+import {
+  IndexedDbLocalBookRepository,
+  IndexedDbPreferencesRepository,
+  IndexedDbShelfRepository,
+} from '../library/repositories';
+import { useLibrary, type LibraryServices } from '../library/useLibrary';
 import { EpubJsReaderAdapter } from '../reader/EpubJsReaderAdapter';
-import type { ReaderAdapter, ReaderPreferences } from '../reader/ReaderAdapter';
-import { useReader } from '../reader/useReader';
+import { readEpubMetadata } from '../reader/epubMetadata';
+import type { ReaderAdapter } from '../reader/ReaderAdapter';
+import { OpenBook } from './OpenBook';
 
 const createEpubJsReader = (): ReaderAdapter => new EpubJsReaderAdapter();
-
-const DEFAULT_PREFERENCES: ReaderPreferences = { fontSizePx: 18, textWidthPx: 680 };
-
-interface ImportedBook {
-  blob: Blob;
-  name: string;
-  sha256: string;
-}
 
 export interface AppProps {
   createReader?: () => ReaderAdapter;
   /** Defaults to IndexedDB; tests inject an in-memory repository. */
   noteRepository?: NoteRepository;
+  /** Defaults to IndexedDB and EPUB.js; tests inject in-memory replacements. */
+  library?: Partial<LibraryServices>;
 }
 
-export function App({ createReader = createEpubJsReader, noteRepository }: AppProps) {
-  const [repository] = useState<NoteRepository>(
-    () => noteRepository ?? new IndexedDbNoteRepository(),
-  );
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const importCounter = useRef(0);
-  const [book, setBook] = useState<ImportedBook | null>(null);
+export function App({ createReader = createEpubJsReader, noteRepository, library }: AppProps) {
+  const [notes] = useState<NoteRepository>(() => noteRepository ?? new IndexedDbNoteRepository());
+  const [services] = useState<LibraryServices>(() => ({
+    shelf: new IndexedDbShelfRepository(),
+    localBooks: new IndexedDbLocalBookRepository(),
+    preferences: new IndexedDbPreferencesRepository(),
+    readMetadata: readEpubMetadata,
+    ...library,
+  }));
+  const shelf = useLibrary(services, notes);
+  const { refresh, addFromFile } = shelf;
+
+  const addCounter = useRef(0);
+  const [openBook, setOpenBook] = useState<ShelfBook | null>(null);
   const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const reader = useReader(book?.blob ?? null, preferences, createReader);
-  const notes = useNotes(book?.sha256 ?? null, repository);
+  const handleFile = useCallback(
+    async (file: File) => {
+      const addId = ++addCounter.current;
+      setImporting(true);
+      setNotice(null);
+      const result = await addFromFile(file);
+      if (addId !== addCounter.current) return;
+      setImporting(false);
+      if (result.status === 'failed') setNotice(result.message);
+      else setOpenBook(result.book);
+    },
+    [addFromFile],
+  );
 
-  const { adapter } = reader;
-  const savedNotes = notes.notes;
-  useEffect(() => {
-    adapter?.setHighlights(savedNotes.map(({ id, cfiRange }) => ({ id, cfiRange })));
-  }, [adapter, savedNotes, reader.status]);
+  const backToShelf = useCallback(() => {
+    setOpenBook(null);
+    setNotice(null);
+    void refresh();
+  }, [refresh]);
 
-  const importFile = useCallback(async (file: File) => {
-    const importId = ++importCounter.current;
-    setImporting(true);
-    setImportError(null);
-    try {
-      const sha256 = await sha256Hex(file);
-      if (importId === importCounter.current) setBook({ blob: file, name: file.name, sha256 });
-    } catch {
-      if (importId === importCounter.current) setImportError('Could not read that file.');
-    } finally {
-      if (importId === importCounter.current) setImporting(false);
-    }
-  }, []);
+  const header = (
+    <AppHeader
+      {...(openBook ? { reading: openBook, onBackToShelf: backToShelf } : {})}
+      importing={importing}
+      onFile={(file) => void handleFile(file)}
+    />
+  );
 
-  const errorMessage = importError ?? reader.error ?? notes.loadError;
+  if (openBook) {
+    return (
+      <OpenBook
+        key={openBook.id}
+        book={openBook}
+        localBooks={services.localBooks}
+        preferencesRepository={services.preferences}
+        noteRepository={notes}
+        createReader={createReader}
+        onImportCopy={shelf.importCopy}
+        header={header}
+        notice={notice}
+      />
+    );
+  }
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <h1 className="app-title">Shared Marginalia</h1>
-        <div className="app-file">
-          {book && (
-            <span className="app-file__info">
-              {book.name} · SHA-256 <code data-testid="file-sha256">{book.sha256}</code>
-            </span>
-          )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".epub,application/epub+zip"
-            aria-label="EPUB file"
-            hidden
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = ''; // allow re-importing the same file
-              if (file) void importFile(file);
-            }}
-          />
-          <Button disabled={importing} onClick={() => fileInputRef.current?.click()}>
-            {importing ? 'Reading file…' : 'Open EPUB'}
-          </Button>
-        </div>
-      </header>
-
-      <nav className="app-sidebar" aria-label="Chapters">
-        <h2 className="section-label">Chapters</h2>
-        {reader.status === 'ready' ? (
-          <TocList
-            entries={reader.toc}
-            currentHref={reader.location?.chapterHref}
-            onSelect={reader.goToHref}
-          />
-        ) : (
-          <p className="muted">Open an EPUB to see its chapters.</p>
-        )}
-        {reader.navigationError && (
-          <p role="alert" className="alert">
-            {reader.navigationError}
-          </p>
-        )}
-        <details className="debug" open>
-          <summary className="section-label">Selection</summary>
-          <SelectionPanel selection={reader.selection} />
-        </details>
-      </nav>
-
-      <main className="app-reader" aria-label="Reading surface">
-        <TypographyControls preferences={preferences} onChange={setPreferences} />
-        {errorMessage && (
-          <p role="alert" className="alert">
-            {errorMessage}
-          </p>
-        )}
-        {!book && !errorMessage && (
-          <p className="reader-empty">
-            Choose an EPUB from your device. The file stays in this browser and is never uploaded.
-          </p>
-        )}
-        {reader.status === 'loading' && <p className="muted">Opening book…</p>}
-        <div ref={reader.containerRef} className="reader-host" aria-label="Book text" />
-      </main>
-
-      <aside className="app-margin" aria-label="Margin notes">
-        <MarginNotes
-          adapter={reader.adapter}
-          hostRef={reader.containerRef}
-          notes={notes.notes}
-          selection={reader.selection}
-          onAddNote={notes.addNote}
-          onAddReply={notes.addReply}
-        />
-      </aside>
-    </div>
+    <SingleColumnShell header={header} notice={notice ?? shelf.error}>
+      <Shelf
+        entries={shelf.entries}
+        loading={shelf.loading}
+        onRead={setOpenBook}
+        onImportCopy={shelf.importCopy}
+        onRemoveCopy={shelf.removeLocalCopy}
+      />
+    </SingleColumnShell>
   );
 }

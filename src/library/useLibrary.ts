@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { NoteRepository } from '../annotations/noteRepository';
+import { sha256Hex } from '../books/hash';
+import type { ShelfBook } from '../domain/types';
+import type { EpubMetadata } from '../reader/epubMetadata';
+import { ReaderError } from '../reader/ReaderAdapter';
+import type { LocalBookRepository, PreferencesRepository, ShelfRepository } from './repositories';
+
+export interface LibraryServices {
+  shelf: ShelfRepository;
+  localBooks: LocalBookRepository;
+  preferences: PreferencesRepository;
+  /** Rejects if the file is not an openable EPUB. */
+  readMetadata: (epub: Blob) => Promise<EpubMetadata>;
+}
+
+/** What the shelf knows (metadata) next to what this device holds (content). */
+export interface ShelfEntry {
+  book: ShelfBook;
+  /** True when this device holds a copy of the file. */
+  onDevice: boolean;
+  noteCount: number;
+}
+
+export type AddResult =
+  | { status: 'added' | 'existing' | 'restored'; book: ShelfBook }
+  | { status: 'failed'; message: string };
+
+export type ImportResult = { status: 'imported' } | { status: 'mismatch' };
+
+export interface Library {
+  entries: ShelfEntry[];
+  loading: boolean;
+  /** Set when the shelf could not be read from this device. */
+  error: string | null;
+  refresh: () => Promise<void>;
+  /** Imports a file, adding a shelf entry if its hash is new, and storing it on this device. */
+  addFromFile: (file: File) => Promise<AddResult>;
+  /** Stores a copy for an existing entry, only if the file's hash is exactly the entry's. */
+  importCopy: (book: ShelfBook, file: Blob) => Promise<ImportResult>;
+  removeLocalCopy: (book: ShelfBook) => Promise<void>;
+}
+
+const fallbackTitle = (file: File) => file.name.replace(/\.epub$/i, '').trim() || 'Untitled book';
+
+const failureMessage = (cause: unknown, fallback: string) =>
+  cause instanceof ReaderError ? cause.message : fallback;
+
+export function useLibrary(services: LibraryServices, notes: NoteRepository): Library {
+  const { shelf, localBooks, readMetadata } = services;
+  const [entries, setEntries] = useState<ShelfEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [books, hashes, counts] = await Promise.all([
+        shelf.list(),
+        localBooks.listHashes(),
+        notes.countsByBook(),
+      ]);
+      const held = new Set(hashes);
+      if (!mounted.current) return;
+      setEntries(
+        books.map((book) => ({
+          book,
+          onDevice: held.has(book.fileSha256),
+          noteCount: counts[book.fileSha256] ?? 0,
+        })),
+      );
+      setError(null);
+    } catch {
+      if (mounted.current) setError('Could not read the shelf stored in this browser.');
+    } finally {
+      if (mounted.current) setLoading(false);
+    }
+  }, [shelf, localBooks, notes]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const addFromFile = useCallback(
+    async (file: File): Promise<AddResult> => {
+      try {
+        const fileSha256 = await sha256Hex(file);
+        const existing = (await shelf.list()).find((b) => b.fileSha256 === fileSha256);
+        let book = existing;
+        let status: 'added' | 'existing' | 'restored' = 'existing';
+
+        if (!book) {
+          const metadata = await readMetadata(file);
+          book = {
+            id: crypto.randomUUID(),
+            title: metadata.title ?? fallbackTitle(file),
+            ...(metadata.author ? { author: metadata.author } : {}),
+            fileSha256,
+            addedAt: new Date().toISOString(),
+          };
+          await shelf.add(book);
+          status = 'added';
+        }
+        if (!(await localBooks.get(fileSha256))) {
+          await localBooks.put({
+            fileSha256,
+            epubBlob: file,
+            importedAt: new Date().toISOString(),
+            title: book.title,
+            ...(book.author ? { author: book.author } : {}),
+          });
+          if (status === 'existing') status = 'restored';
+        }
+        await refresh();
+        return { status, book };
+      } catch (cause) {
+        return { status: 'failed', message: failureMessage(cause, 'Could not add that file.') };
+      }
+    },
+    [shelf, localBooks, readMetadata, refresh],
+  );
+
+  const importCopy = useCallback(
+    async (book: ShelfBook, file: Blob): Promise<ImportResult> => {
+      // Never trust the file name or the shelf's say-so: only an exact hash match is attached.
+      if ((await sha256Hex(file)) !== book.fileSha256) return { status: 'mismatch' };
+      await localBooks.put({
+        fileSha256: book.fileSha256,
+        epubBlob: file,
+        importedAt: new Date().toISOString(),
+        title: book.title,
+        ...(book.author ? { author: book.author } : {}),
+      });
+      await refresh();
+      return { status: 'imported' };
+    },
+    [localBooks, refresh],
+  );
+
+  const removeLocalCopy = useCallback(
+    async (book: ShelfBook) => {
+      await localBooks.delete(book.fileSha256);
+      await refresh();
+    },
+    [localBooks, refresh],
+  );
+
+  return useMemo(
+    () => ({ entries, loading, error, refresh, addFromFile, importCopy, removeLocalCopy }),
+    [entries, loading, error, refresh, addFromFile, importCopy, removeLocalCopy],
+  );
+}

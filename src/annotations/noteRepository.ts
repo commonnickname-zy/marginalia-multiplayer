@@ -3,6 +3,8 @@ import { openMarginaliaDb, type MarginaliaDatabase } from '../storage/db';
 
 export interface NoteRepository {
   listForBook(fileSha256: string): Promise<LocalNote[]>;
+  /** Number of notes per file hash; books without notes are absent. */
+  countsByBook(): Promise<Record<string, number>>;
   add(note: LocalNote): Promise<void>;
   /** Appends a reply and returns the updated note; rejects if the note no longer exists. */
   addReply(noteId: string, reply: LocalReply): Promise<LocalNote>;
@@ -27,6 +29,15 @@ export class IndexedDbNoteRepository implements NoteRepository {
   async add(note: LocalNote): Promise<void> {
     const db = await this.open();
     await db.add('notes', note);
+  }
+
+  async countsByBook(): Promise<Record<string, number>> {
+    const db = await this.open();
+    const counts: Record<string, number> = {};
+    for (const { fileSha256 } of await db.getAll('notes')) {
+      counts[fileSha256] = (counts[fileSha256] ?? 0) + 1;
+    }
+    return counts;
   }
 
   async addReply(noteId: string, reply: LocalReply): Promise<LocalNote> {

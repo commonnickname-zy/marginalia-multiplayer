@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { LocalNote } from '../domain/types';
+import type { LocalBook, LocalNote, LocalPreferences, ShelfBook } from '../domain/types';
 
 interface MarginaliaDb extends DBSchema {
   notes: {
@@ -7,12 +7,27 @@ interface MarginaliaDb extends DBSchema {
     value: LocalNote;
     indexes: { 'by-book': string };
   };
+  /** Shelf metadata: what is known about a book, whether or not this device holds the file. */
+  shelf: {
+    key: string;
+    value: ShelfBook;
+    indexes: { 'by-sha': string };
+  };
+  /** Content held on this device, keyed by file hash. Never leaves the browser. */
+  books: {
+    key: string;
+    value: LocalBook;
+  };
+  preferences: {
+    key: string;
+    value: LocalPreferences;
+  };
 }
 
 export type MarginaliaDatabase = IDBPDatabase<MarginaliaDb>;
 
 const DB_NAME = 'shared-marginalia';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 /** Opens the device-local database, creating stores on first use. Add new stores per version. */
 export function openMarginaliaDb(name = DB_NAME): Promise<MarginaliaDatabase> {
@@ -22,6 +37,18 @@ export function openMarginaliaDb(name = DB_NAME): Promise<MarginaliaDatabase> {
         const notes = db.createObjectStore('notes', { keyPath: 'id' });
         notes.createIndex('by-book', 'fileSha256');
       }
+      if (oldVersion < 2) {
+        const shelf = db.createObjectStore('shelf', { keyPath: 'id' });
+        shelf.createIndex('by-sha', 'fileSha256', { unique: true });
+        db.createObjectStore('books', { keyPath: 'fileSha256' });
+        db.createObjectStore('preferences', { keyPath: 'fileSha256' });
+      }
     },
   });
+}
+
+/** Opens the database on first use and shares the connection afterwards. */
+export function lazyMarginaliaDb(name?: string): () => Promise<MarginaliaDatabase> {
+  let db: Promise<MarginaliaDatabase> | null = null;
+  return () => (db ??= openMarginaliaDb(name));
 }

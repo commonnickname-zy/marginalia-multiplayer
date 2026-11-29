@@ -4,6 +4,7 @@ import {
   type AnchorMeasurement,
   type AnchorRect,
   type AnchorRequest,
+  type OpenOptions,
   type ReaderAdapter,
   type ReaderLocation,
   type ReaderPreferences,
@@ -57,6 +58,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 const MOUNT_STYLE = 'width:100%;height:100%';
+const POSITION_DELAY_MS = 150;
 
 /** One open() call's EPUB.js objects. */
 interface Session {
@@ -117,10 +119,11 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   private layoutListeners = new Set<() => void>();
   private selectionDoc: Document | null = null;
   private selectionTimers = new Set<ReturnType<typeof setTimeout>>();
+  private positionTimer: ReturnType<typeof setTimeout> | null = null;
   private selectionListeners = new Set<(selection: ReaderSelection | null) => void>();
   private locationListeners = new Set<(location: ReaderLocation) => void>();
 
-  async open(epub: Blob, container: HTMLElement): Promise<void> {
+  async open(epub: Blob, container: HTMLElement, options: OpenOptions = {}): Promise<void> {
     this.close();
     const session: Session = {
       book: new Book(),
@@ -134,7 +137,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
 
     let failure: { cause: unknown } | undefined;
     try {
-      await this.load(session, epub, container);
+      await this.load(session, epub, container, options);
     } catch (cause) {
       failure = { cause };
     }
@@ -157,6 +160,8 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     this.selectionTimers.clear();
     this.selectionDoc = null;
     this.location = null;
+    if (this.positionTimer !== null) clearTimeout(this.positionTimer);
+    this.positionTimer = null;
     if (this.layoutFrame !== null) cancelAnimationFrame(this.layoutFrame);
     this.layoutFrame = null;
     const session = this.session;
@@ -171,7 +176,12 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     }
   }
 
-  private async load(session: Session, epub: Blob, container: HTMLElement): Promise<void> {
+  private async load(
+    session: Session,
+    epub: Blob,
+    container: HTMLElement,
+    options: OpenOptions,
+  ): Promise<void> {
     const { book, mount } = session;
     await book.open(await epub.arrayBuffer(), 'binary');
     // opened can stay pending forever if resource replacement fails inside EPUB.js.
@@ -194,10 +204,17 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     const resizeObserver = new ResizeObserver(() => this.scheduleLayout(session));
     resizeObserver.observe(mount);
     session.resizeObserver = resizeObserver;
-    mount.addEventListener('scroll', () => this.scheduleLayout(session), {
-      capture: true,
-      passive: true,
-    });
+    mount.addEventListener(
+      'scroll',
+      () => {
+        this.scheduleLayout(session);
+        this.schedulePosition(session);
+      },
+      {
+        capture: true,
+        passive: true,
+      },
+    );
 
     rendition.hooks.content.register((contents: Contents) => {
       this.applyPreferences(contents);
@@ -213,8 +230,25 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       this.scheduleLayout(session);
     });
 
-    await rendition.display();
+    await this.displayStart(session, rendition, options.startCfi);
     this.scheduleLayout(session);
+  }
+
+  private async displayStart(
+    session: Session,
+    rendition: Rendition,
+    startCfi: string | undefined,
+  ): Promise<void> {
+    if (startCfi) {
+      try {
+        await rendition.display(startCfi);
+        await this.alignToCfi(session, startCfi);
+        return;
+      } catch {
+        // A stored position that no longer resolves must not keep the book from opening.
+      }
+    }
+    await rendition.display();
   }
 
   async getToc(): Promise<TocEntry[]> {
@@ -265,6 +299,41 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
 
   async scrollToCfi(cfi: string): Promise<void> {
     await this.requireRendition().display(cfi);
+  }
+
+  /**
+   * Like alignToSectionStart, for a position inside a chapter: display(cfi) computes its scroll
+   * offset before neighbouring chapters have been laid out, and can end up in the wrong place.
+   * Scroll the passage to the top of the reading surface until that holds for a few checks.
+   */
+  private async alignToCfi(session: Session, cfi: string): Promise<void> {
+    const manager = (session.rendition as unknown as { manager?: ContinuousManager } | undefined)
+      ?.manager;
+    const step = spineStepOf(cfi);
+    const section = session.book.spine.get(cfi);
+    if (step === null || !section || !manager?.container || !manager.views) return;
+
+    let stableChecks = 0;
+    for (let attempt = 0; attempt < ALIGN_MAX_ATTEMPTS && stableChecks < 3; attempt += 1) {
+      const view = manager.views.find(section);
+      const contents = this.mountedContents().find((c) => spineStepOf(c.cfiBase) === step);
+      if (session.cancelled || !view || !contents) return;
+      const range = this.rangeFor(contents, cfi);
+      if (!range) return;
+      // A CFI to a whole element resolves to a collapsed range, which has no geometry of its own.
+      const start = range.startContainer;
+      const anchor =
+        start.nodeType === Node.ELEMENT_NODE ? (start as Element) : start.parentElement;
+      if (!anchor) return;
+      const target = view.element.offsetTop + anchor.getBoundingClientRect().top;
+      if (Math.abs(manager.container.scrollTop - target) > 1) {
+        manager.container.scrollTop = target;
+        stableChecks = 0;
+      } else {
+        stableChecks += 1;
+      }
+      await new Promise((resolve) => setTimeout(resolve, ALIGN_INTERVAL_MS));
+    }
   }
 
   setPreferences(preferences: ReaderPreferences): void {
@@ -351,6 +420,55 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     const win = contents.window as unknown as typeof globalThis;
     new win.ResizeObserver(() => this.scheduleLayout(session)).observe(contents.document.body);
     this.scheduleLayout(session);
+  }
+
+  /**
+   * EPUB.js's `relocated` event fires per chapter in continuous scroll mode, not per scroll
+   * position. Derive the position from the first block that is visible at the top instead.
+   */
+  private schedulePosition(session: Session): void {
+    if (session.cancelled) return;
+    if (this.positionTimer !== null) clearTimeout(this.positionTimer);
+    this.positionTimer = setTimeout(() => {
+      this.positionTimer = null;
+      if (!session.cancelled) this.updatePosition(session);
+    }, POSITION_DELAY_MS);
+  }
+
+  private updatePosition(session: Session): void {
+    const top = session.mount.getBoundingClientRect().top;
+    const candidates = this.mountedContents()
+      .map((contents) => ({
+        contents,
+        frameTop: (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect().top,
+      }))
+      .filter((c): c is { contents: Contents; frameTop: number } => c.frameTop !== undefined)
+      .sort((a, b) => a.frameTop - b.frameTop);
+    for (const { contents, frameTop } of candidates) {
+      const blocks = contents.document.querySelectorAll(
+        'p, h1, h2, h3, h4, h5, h6, li, blockquote',
+      );
+      for (const block of blocks) {
+        if (frameTop + block.getBoundingClientRect().bottom <= top + 2) continue;
+        const href = session.book.spine.get(contents.sectionIndex)?.href;
+        // A CFI to a text point, not a bare element: EPUB.js's display() throws on element CFIs.
+        const text = contents.document
+          .createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+            acceptNode: (node) =>
+              node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+          })
+          .nextNode();
+        if (!text) continue;
+        const point = contents.document.createRange();
+        point.setStart(text, 0);
+        point.collapse(true);
+        const cfi = contents.cfiFromRange(point);
+        if (!href || !cfi || cfi === this.location?.cfi) return;
+        this.location = { cfi, chapterHref: href };
+        this.locationListeners.forEach((listener) => listener(this.location!));
+        return;
+      }
+    }
   }
 
   /** Coalesces layout notifications to one per animation frame. */

@@ -35,6 +35,11 @@ export class ReaderError extends Error {
 
 export type Unsubscribe = () => void;
 
+export interface OpenOptions {
+  /** Where to start reading; an unresolvable value falls back to the beginning. */
+  startCfi?: string;
+}
+
 export interface AnchorRequest {
   id: string;
   cfiRange: string;
@@ -61,7 +66,7 @@ export type AnchorMeasurement =
  */
 export interface ReaderAdapter {
   /** Opens EPUB bytes in a scrolled, single-column flow with scripted content disabled. */
-  open(epub: Blob, container: HTMLElement): Promise<void>;
+  open(epub: Blob, container: HTMLElement, options?: OpenOptions): Promise<void>;
   /** Releases the book and listeners; cancels an in-flight `open`. Safe to call when not open. */
   close(): void;
 

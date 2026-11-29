@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import type { LocalNote } from '../src/domain/types';
-import { FakeReader, MemoryNoteRepository } from './fakeReader';
+import { FakeReader, MemoryNoteRepository, memoryLibrary } from './fakeReader';
 
 vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async () => 'a'.repeat(64)) }));
 
@@ -59,7 +59,9 @@ describe('margin notes', () => {
 
   async function openBook() {
     const user = userEvent.setup();
-    render(<App createReader={() => reader} noteRepository={repository} />);
+    render(
+      <App createReader={() => reader} noteRepository={repository} library={memoryLibrary()} />,
+    );
     await user.upload(
       screen.getByLabelText('EPUB file'),
       new File(['bytes'], 'book.epub', { type: 'application/epub+zip' }),

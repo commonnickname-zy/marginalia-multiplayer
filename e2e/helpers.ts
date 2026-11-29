@@ -17,7 +17,7 @@ export const CH1_FIRST_PARAGRAPH =
 export const CH3_TITLE = 'What the Marsh Remembers';
 
 export async function importFixture(page: Page) {
-  await page.locator('input[type="file"]').setInputFiles(fixturePath);
+  await page.getByLabel('EPUB file', { exact: true }).setInputFiles(fixturePath);
 }
 
 /** Reads rendered EPUB iframes from the outer document (iframes are same-origin, scripts-disabled). */
