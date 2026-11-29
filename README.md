@@ -2,7 +2,9 @@
 
 A private, desktop-first EPUB reading room for a small group of friends. Each reader supplies their own copy of an EPUB, which never leaves their browser; the group shares only margin notes. See [DESIGN.md](DESIGN.md) for the product and architecture specification and the staged roadmap.
 
-**Current status: Stage 1 (local EPUB reader).** Choose a local `.epub` and read it in a continuously scrolling single column, with chapter navigation, text size/width controls, a debug SHA-256 of the file, and a debug view of the selected quote and its EPUB CFI range. The EPUB is read in the browser only and is never uploaded. There is no backend, auth, annotations or persistence yet.
+**Current status: Stage 2 (passage-aligned local marginalia).** Choose a local `.epub`, read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread where you can add local replies. Notes are stored in this browser's IndexedDB, keyed by the EPUB's SHA-256, and come back when you re-open the same file. The EPUB is read in the browser only and is never uploaded. There is no backend, auth, sharing or virtual shelf yet; notes are authored as a placeholder "You".
+
+Highlights use the CSS Custom Highlight API (Chromium, Safari 17.2+, Firefox 140+). Where it is missing, notes and previews still work but passages are not tinted.
 
 ## Requirements
 
@@ -27,10 +29,12 @@ npm run fixtures:build  # regenerate e2e/fixtures/synthetic-lantern.epub
 
 ## Layout
 
-- `src/app`, `src/components`, `src/styles`: UI shell, chapter list, typography controls, selection panel, minimal design tokens.
+- `src/app`, `src/components`, `src/styles`: UI shell, chapter list, typography controls, margin previews, floating thread/composer panels, debug selection panel, design tokens.
 - `src/domain`: shared types (Book, Annotation, Comment, local-only types).
 - `src/books`: client-side SHA-256 of the EPUB file.
-- `src/reader`: the `ReaderAdapter` interface, its EPUB.js implementation (scripted content disabled), the `useReader` hook, and selection/TOC helpers.
+- `src/reader`: the `ReaderAdapter` interface (selection, highlights, anchor measurement, layout events), its EPUB.js implementation (scripted content disabled), the `useReader` hook, and selection/TOC/CFI helpers.
+- `src/annotations`: local note repository (IndexedDB), `useNotes`, `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
+- `src/storage`: IndexedDB schema and migrations.
 - `tests/`: Vitest tests. `e2e/`: Playwright tests and fixtures.
 - `scripts/build-fixture-epub.mjs`: builds the synthetic test EPUB.
 

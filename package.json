@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "epubjs": "^0.3.93",
+    "idb": "^8.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -38,6 +39,7 @@
     "eslint-config-prettier": "^10.0.0",
     "eslint-plugin-react-hooks": "^5.1.0",
     "eslint-plugin-react-refresh": "^0.4.16",
+    "fake-indexeddb": "^6.2.8",
     "fflate": "^0.8.2",
     "globals": "^15.14.0",
     "jsdom": "^25.0.1",

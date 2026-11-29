@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { LocalNote } from '../domain/types';
+import type { ReaderSelection } from '../reader/ReaderAdapter';
+import type { NoteRepository } from './noteRepository';
+
+/** Placeholder identity until Stage 4 introduces real pseudonyms. */
+export const LOCAL_PSEUDONYM = 'You';
+
+export const MAX_NOTE_LENGTH = 4000;
+
+export interface UseNotes {
+  notes: LocalNote[];
+  /** Set when saved notes could not be read; the reader keeps working without them. */
+  loadError: string | null;
+  /** Rejects (without losing the draft) if the note could not be saved. */
+  addNote: (selection: ReaderSelection, body: string) => Promise<LocalNote>;
+  addReply: (noteId: string, body: string) => Promise<void>;
+}
+
+const nowIso = () => new Date().toISOString();
+
+function cleanBody(body: string): string {
+  const trimmed = body.trim();
+  if (!trimmed) throw new Error('Write something first.');
+  if (trimmed.length > MAX_NOTE_LENGTH) {
+    throw new Error(`Keep it under ${MAX_NOTE_LENGTH} characters.`);
+  }
+  return trimmed;
+}
+
+/** Local notes for the EPUB with this hash; they follow the file hash, not the file name. */
+export function useNotes(fileSha256: string | null, repository: NoteRepository): UseNotes {
+  const [notes, setNotes] = useState<LocalNote[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNotes([]);
+    setLoadError(null);
+    if (!fileSha256) return;
+    let cancelled = false;
+    repository
+      .listForBook(fileSha256)
+      .then((saved) => {
+        if (!cancelled) setNotes(saved);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('Your saved notes could not be loaded on this device.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fileSha256, repository]);
+
+  const addNote = useCallback(
+    async (selection: ReaderSelection, body: string) => {
+      if (!fileSha256) throw new Error('Open a book first.');
+      const note: LocalNote = {
+        id: crypto.randomUUID(),
+        fileSha256,
+        cfiRange: selection.cfiRange,
+        quote: selection.quote,
+        ...(selection.prefix !== undefined && { prefix: selection.prefix }),
+        ...(selection.suffix !== undefined && { suffix: selection.suffix }),
+        pseudonym: LOCAL_PSEUDONYM,
+        body: cleanBody(body),
+        createdAt: nowIso(),
+        replies: [],
+      };
+      await repository.add(note);
+      setNotes((current) => (current.some((n) => n.id === note.id) ? current : [...current, note]));
+      return note;
+    },
+    [fileSha256, repository],
+  );
+
+  const addReply = useCallback(
+    async (noteId: string, body: string) => {
+      const updated = await repository.addReply(noteId, {
+        id: crypto.randomUUID(),
+        pseudonym: LOCAL_PSEUDONYM,
+        body: cleanBody(body),
+        createdAt: nowIso(),
+      });
+      setNotes((current) => current.map((n) => (n.id === updated.id ? updated : n)));
+    },
+    [repository],
+  );
+
+  return { notes, loadError, addNote, addReply };
+}

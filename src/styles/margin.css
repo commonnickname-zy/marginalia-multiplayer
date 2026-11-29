@@ -1,0 +1,227 @@
+.debug {
+  margin-top: var(--space-4);
+}
+
+.debug > summary {
+  cursor: pointer;
+}
+
+/* Margin notes: previews are absolutely positioned in a layer that fills the margin column, so
+   their coordinates share an origin with the measurements in useMarginAnchors. */
+.margin-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.margin-warning {
+  position: absolute;
+  top: 0;
+  right: var(--space-2);
+  left: var(--space-2);
+  margin: var(--space-1) 0;
+  overflow: hidden;
+  color: #601410;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.margin-connectors {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.margin-preview,
+.margin-action,
+.margin-stack {
+  position: absolute;
+  right: var(--space-2);
+  left: 16px;
+  margin: 0;
+  font: inherit;
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.margin-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px var(--space-2);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.margin-preview:hover,
+.margin-preview[aria-expanded='true'] {
+  background: #fff;
+  border-color: var(--color-accent);
+}
+
+.margin-preview__author {
+  flex: none;
+  color: var(--color-ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.margin-preview__body {
+  display: -webkit-box;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.margin-preview__meta {
+  flex: none;
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+}
+
+.margin-action,
+.margin-stack {
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+}
+
+/* Floating discussion overlay. */
+.floating-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: transparent;
+}
+
+.floating-panel {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 8px 28px rgb(43 38 32 / 0.25);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+}
+
+.panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.panel__quote {
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-family: var(--font-reading);
+  overflow-wrap: anywhere;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread__meta,
+.thread__body {
+  margin: 0;
+}
+
+.thread__meta {
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+}
+
+.thread__body {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.panel__form,
+.panel__label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.panel__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.panel__label textarea {
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.panel__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.floating-panel .alert {
+  margin: 0;
+}
+
+.stack-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stack-list__item {
+  display: block;
+  width: 100%;
+  padding: var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}

@@ -1,6 +1,9 @@
 import { Book, type Contents, type Rendition } from 'epubjs';
 import {
   ReaderError,
+  type AnchorMeasurement,
+  type AnchorRect,
+  type AnchorRequest,
   type ReaderAdapter,
   type ReaderLocation,
   type ReaderPreferences,
@@ -8,6 +11,7 @@ import {
   type TocEntry,
   type Unsubscribe,
 } from './ReaderAdapter';
+import { spineStepOf } from './cfiSection';
 import { describeRange } from './selectionContext';
 import { flattenToc } from './toc';
 
@@ -16,6 +20,7 @@ const SELECTION_DEBOUNCE_MS = 100;
 const ALIGN_INTERVAL_MS = 50;
 const ALIGN_MAX_ATTEMPTS = 20;
 const PREFERENCES_STYLE_ID = 'marginalia-preferences';
+const HIGHLIGHT_NAME = 'marginalia-note';
 
 const DEFAULT_PREFERENCES: ReaderPreferences = { fontSizePx: 18, textWidthPx: 680 };
 
@@ -26,6 +31,10 @@ function preferencesCss({ fontSizePx, textWidthPx }: ReaderPreferences): string 
   max-width: ${textWidthPx}px !important;
   margin: 0 auto !important;
   padding: 0 1rem !important;
+}
+::highlight(${HIGHLIGHT_NAME}) {
+  background-color: rgba(222, 170, 60, 0.4);
+  color: inherit;
 }`;
 }
 
@@ -57,6 +66,8 @@ interface Session {
   cancelled: boolean;
   /** True once EPUB.js has no work in flight for this session (safe to destroy). */
   settled: boolean;
+  /** Watches the host and every rendered chapter frame for size changes. */
+  resizeObserver?: ResizeObserver;
 }
 
 /** The parts of EPUB.js's untyped continuous view manager that this adapter touches. */
@@ -67,6 +78,7 @@ interface ContinuousManager {
 
 function destroySession(session: Session): void {
   try {
+    session.resizeObserver?.disconnect();
     session.rendition?.destroy();
     session.book.destroy();
   } finally {
@@ -74,10 +86,34 @@ function destroySession(session: Session): void {
   }
 }
 
+function toAnchorRect(range: Range, contents: Contents): AnchorRect | null {
+  const frame = contents.window.frameElement as HTMLElement | null;
+  if (!frame) return null;
+  const lines = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+  // First visual line of the passage: topmost, then leftmost.
+  const first = lines.sort((a, b) => a.top - b.top || a.left - b.left)[0];
+  if (!first) return null;
+  // Iframe-relative coordinates -> outer viewport coordinates.
+  const frameRect = frame.getBoundingClientRect();
+  const originX = frameRect.left + frame.clientLeft;
+  const originY = frameRect.top + frame.clientTop;
+  return {
+    top: originY + first.top,
+    bottom: originY + first.bottom,
+    left: originX + first.left,
+    right: originX + first.right,
+  };
+}
+
 export class EpubJsReaderAdapter implements ReaderAdapter {
   private session: Session | null = null;
   private location: ReaderLocation | null = null;
   private preferences: ReaderPreferences = DEFAULT_PREFERENCES;
+  private highlights: readonly AnchorRequest[] = [];
+  // Ranges stay valid across reflow; failures are cached too (null) until the document goes away.
+  private rangeCache = new WeakMap<Document, Map<string, Range | null>>();
+  private layoutFrame: number | null = null;
+  private layoutListeners = new Set<() => void>();
   private selectionDoc: Document | null = null;
   private selectionTimers = new Set<ReturnType<typeof setTimeout>>();
   private selectionListeners = new Set<(selection: ReaderSelection | null) => void>();
@@ -120,6 +156,8 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     this.selectionTimers.clear();
     this.selectionDoc = null;
     this.location = null;
+    if (this.layoutFrame !== null) cancelAnimationFrame(this.layoutFrame);
+    this.layoutFrame = null;
     const session = this.session;
     this.session = null;
     if (!session) return;
@@ -150,17 +188,32 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     });
     session.rendition = rendition;
 
+    // Anything that resizes the host or a chapter frame, or scrolls the reading container, can move
+    // anchors. Scroll does not bubble, so listen in the capture phase on the mount.
+    const resizeObserver = new ResizeObserver(() => this.scheduleLayout(session));
+    resizeObserver.observe(mount);
+    session.resizeObserver = resizeObserver;
+    mount.addEventListener('scroll', () => this.scheduleLayout(session), {
+      capture: true,
+      passive: true,
+    });
+
     rendition.hooks.content.register((contents: Contents) => {
       this.applyPreferences(contents);
-      if (!session.cancelled) this.trackSelection(contents);
+      this.paintHighlights(contents);
+      if (session.cancelled) return;
+      this.trackSelection(contents);
+      this.trackLayout(session, contents);
     });
     rendition.on('relocated', (located: { start: { cfi: string; href: string } }) => {
       if (session.cancelled) return;
       this.location = { cfi: located.start.cfi, chapterHref: located.start.href };
       this.locationListeners.forEach((listener) => listener(this.location!));
+      this.scheduleLayout(session);
     });
 
     await rendition.display();
+    this.scheduleLayout(session);
   }
 
   async getToc(): Promise<TocEntry[]> {
@@ -210,9 +263,98 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
 
   setPreferences(preferences: ReaderPreferences): void {
     this.preferences = preferences;
-    // EPUB.js types getContents() as a single Contents; it returns an array.
+    this.mountedContents().forEach((c) => this.applyPreferences(c));
+    this.scheduleLayout(this.session);
+  }
+
+  clearSelection(): void {
+    const doc = this.selectionDoc;
+    if (!doc) return;
+    this.selectionDoc = null;
+    doc.getSelection()?.removeAllRanges();
+    // Don't wait for the debounced selectionchange: stale selection UI would displace new notes.
+    this.emitSelection(null);
+  }
+
+  setHighlights(highlights: readonly AnchorRequest[]): void {
+    this.highlights = highlights;
+    this.mountedContents().forEach((c) => this.paintHighlights(c));
+  }
+
+  measureAnchors(requests: readonly AnchorRequest[]): AnchorMeasurement[] {
+    const mounted = this.mountedContents();
+    return requests.map(({ id, cfiRange }): AnchorMeasurement => {
+      const step = spineStepOf(cfiRange);
+      if (step === null) return { id, status: 'unresolved' };
+      const contents = mounted.find((c) => spineStepOf(c.cfiBase) === step);
+      if (!contents) return { id, status: 'unmounted' };
+      const range = this.rangeFor(contents, cfiRange);
+      const rect = range ? toAnchorRect(range, contents) : null;
+      return rect ? { id, status: 'placed', rect } : { id, status: 'unresolved' };
+    });
+  }
+
+  onLayoutChange(listener: () => void): Unsubscribe {
+    this.layoutListeners.add(listener);
+    return () => this.layoutListeners.delete(listener);
+  }
+
+  /** EPUB.js types getContents() as a single Contents; it returns an array. */
+  private mountedContents(): Contents[] {
     const contents = this.session?.rendition?.getContents() as unknown as Contents[] | undefined;
-    contents?.forEach((c) => this.applyPreferences(c));
+    return contents ?? [];
+  }
+
+  private rangeFor(contents: Contents, cfiRange: string): Range | null {
+    let cache = this.rangeCache.get(contents.document);
+    if (!cache) {
+      cache = new Map();
+      this.rangeCache.set(contents.document, cache);
+    }
+    if (cache.has(cfiRange)) return cache.get(cfiRange) ?? null;
+    let range: Range | null = null;
+    try {
+      range = contents.range(cfiRange) ?? null;
+    } catch {
+      range = null; // an unresolvable CFI is reported as 'unresolved', never thrown
+    }
+    cache.set(cfiRange, range);
+    return range;
+  }
+
+  /** Paints this chapter's highlights with the CSS Custom Highlight API, which tracks reflow. */
+  private paintHighlights(contents: Contents): void {
+    const win = contents.window as unknown as typeof globalThis;
+    const registry = win.CSS?.highlights;
+    if (!registry || typeof win.Highlight !== 'function') return;
+    const step = spineStepOf(contents.cfiBase);
+    const ranges: Range[] = [];
+    for (const { cfiRange } of this.highlights) {
+      if (spineStepOf(cfiRange) !== step) continue;
+      const range = this.rangeFor(contents, cfiRange);
+      if (range) ranges.push(range);
+    }
+    if (ranges.length > 0) registry.set(HIGHLIGHT_NAME, new win.Highlight(...ranges));
+    else registry.delete(HIGHLIGHT_NAME);
+  }
+
+  private trackLayout(session: Session, contents: Contents): void {
+    const frame = contents.window.frameElement;
+    if (frame) session.resizeObserver?.observe(frame);
+    // Reflow inside the chapter (font/width change) can move text without resizing the frame.
+    const win = contents.window as unknown as typeof globalThis;
+    new win.ResizeObserver(() => this.scheduleLayout(session)).observe(contents.document.body);
+    this.scheduleLayout(session);
+  }
+
+  /** Coalesces layout notifications to one per animation frame. */
+  private scheduleLayout(session: Session | null): void {
+    if (!session || session.cancelled) return;
+    if (this.layoutFrame !== null || this.layoutListeners.size === 0) return;
+    this.layoutFrame = requestAnimationFrame(() => {
+      this.layoutFrame = null;
+      if (!session.cancelled) this.layoutListeners.forEach((listener) => listener());
+    });
   }
 
   onSelection(listener: (selection: ReaderSelection | null) => void): Unsubscribe {

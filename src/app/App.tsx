@@ -1,6 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/noteRepository';
+import { useNotes } from '../annotations/useNotes';
 import { sha256Hex } from '../books/hash';
 import { Button } from '../components/Button';
+import { MarginNotes } from '../components/MarginNotes';
 import { SelectionPanel } from '../components/SelectionPanel';
 import { TocList } from '../components/TocList';
 import { TypographyControls } from '../components/TypographyControls';
@@ -20,9 +23,14 @@ interface ImportedBook {
 
 export interface AppProps {
   createReader?: () => ReaderAdapter;
+  /** Defaults to IndexedDB; tests inject an in-memory repository. */
+  noteRepository?: NoteRepository;
 }
 
-export function App({ createReader = createEpubJsReader }: AppProps) {
+export function App({ createReader = createEpubJsReader, noteRepository }: AppProps) {
+  const [repository] = useState<NoteRepository>(
+    () => noteRepository ?? new IndexedDbNoteRepository(),
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importCounter = useRef(0);
   const [book, setBook] = useState<ImportedBook | null>(null);
@@ -31,6 +39,13 @@ export function App({ createReader = createEpubJsReader }: AppProps) {
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
 
   const reader = useReader(book?.blob ?? null, preferences, createReader);
+  const notes = useNotes(book?.sha256 ?? null, repository);
+
+  const { adapter } = reader;
+  const savedNotes = notes.notes;
+  useEffect(() => {
+    adapter?.setHighlights(savedNotes.map(({ id, cfiRange }) => ({ id, cfiRange })));
+  }, [adapter, savedNotes, reader.status]);
 
   const importFile = useCallback(async (file: File) => {
     const importId = ++importCounter.current;
@@ -46,7 +61,7 @@ export function App({ createReader = createEpubJsReader }: AppProps) {
     }
   }, []);
 
-  const errorMessage = importError ?? reader.error;
+  const errorMessage = importError ?? reader.error ?? notes.loadError;
 
   return (
     <div className="app-shell">
@@ -87,6 +102,10 @@ export function App({ createReader = createEpubJsReader }: AppProps) {
         ) : (
           <p className="muted">Open an EPUB to see its chapters.</p>
         )}
+        <details className="debug" open>
+          <summary className="section-label">Selection</summary>
+          <SelectionPanel selection={reader.selection} />
+        </details>
       </nav>
 
       <main className="app-reader" aria-label="Reading surface">
@@ -106,8 +125,14 @@ export function App({ createReader = createEpubJsReader }: AppProps) {
       </main>
 
       <aside className="app-margin" aria-label="Margin notes">
-        <h2 className="section-label">Selection</h2>
-        <SelectionPanel selection={reader.selection} />
+        <MarginNotes
+          adapter={reader.adapter}
+          hostRef={reader.containerRef}
+          notes={notes.notes}
+          selection={reader.selection}
+          onAddNote={notes.addNote}
+          onAddReply={notes.addReply}
+        />
       </aside>
     </div>
   );

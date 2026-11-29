@@ -61,6 +61,29 @@ export interface LocalBook {
 
 export type ReaderTheme = 'light' | 'sepia' | 'dark';
 
+/** A reply inside a local-only thread. `body` is plain text. */
+export interface LocalReply {
+  id: string;
+  pseudonym: string;
+  body: string;
+  createdAt: IsoTimestamp;
+}
+
+/** Device-local prototype note (Stage 2): an annotation and its thread, keyed by EPUB hash. */
+export interface LocalNote {
+  id: string;
+  fileSha256: FileSha256;
+  cfiRange: string;
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  pseudonym: string;
+  /** Plain text of the root note. */
+  body: string;
+  createdAt: IsoTimestamp;
+  replies: LocalReply[];
+}
+
 /** Device-local, per-book settings. Never synchronized. */
 export interface LocalPreferences {
   fileSha256: FileSha256;

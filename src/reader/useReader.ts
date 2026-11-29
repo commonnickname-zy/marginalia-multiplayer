@@ -12,6 +12,8 @@ export type ReaderStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface UseReader {
   containerRef: RefObject<HTMLDivElement | null>;
+  /** The adapter for the current book; null until a book is being opened. */
+  adapter: ReaderAdapter | null;
   status: ReaderStatus;
   error: string | null;
   toc: TocEntry[];
@@ -29,6 +31,7 @@ export function useReader(
   const containerRef = useRef<HTMLDivElement | null>(null);
   const readerRef = useRef<ReaderAdapter | null>(null);
   const preferencesRef = useRef(preferences);
+  const [adapter, setAdapter] = useState<ReaderAdapter | null>(null);
   const [status, setStatus] = useState<ReaderStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [toc, setToc] = useState<TocEntry[]>([]);
@@ -53,6 +56,7 @@ export function useReader(
 
     const reader = createReader();
     readerRef.current = reader;
+    setAdapter(reader);
     let cancelled = false;
     const unsubscribe = [reader.onSelection(setSelection), reader.onLocationChange(setLocation)];
     setStatus('loading');
@@ -78,6 +82,7 @@ export function useReader(
       unsubscribe.forEach((off) => off());
       reader.close();
       readerRef.current = null;
+      setAdapter(null);
     };
   }, [blob, createReader]);
 
@@ -85,5 +90,5 @@ export function useReader(
     readerRef.current?.goToHref(href).catch(() => undefined);
   }, []);
 
-  return { containerRef, status, error, toc, location, selection, goToHref };
+  return { containerRef, adapter, status, error, toc, location, selection, goToHref };
 }

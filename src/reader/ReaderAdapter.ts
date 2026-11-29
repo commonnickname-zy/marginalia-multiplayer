@@ -35,9 +35,29 @@ export class ReaderError extends Error {
 
 export type Unsubscribe = () => void;
 
+export interface AnchorRequest {
+  id: string;
+  cfiRange: string;
+}
+
+/** Viewport (client) coordinates of the outer document, already translated out of the iframe. */
+export interface AnchorRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 /**
- * The only module boundary allowed to touch EPUB.js internals and iframe DOM. Stage 2 extends it
- * with highlights, anchor measurement, and layout-change notifications.
+ * `unmounted`: the chapter is not currently rendered (normal, not an error).
+ * `unresolved`: the chapter is rendered but the CFI does not resolve to visible text.
+ */
+export type AnchorMeasurement =
+  | { id: string; status: 'placed'; rect: AnchorRect }
+  | { id: string; status: 'unmounted' | 'unresolved' };
+
+/**
+ * The only module boundary allowed to touch EPUB.js internals and iframe DOM.
  */
 export interface ReaderAdapter {
   /** Opens EPUB bytes in a scrolled, single-column flow with scripted content disabled. */
@@ -53,5 +73,16 @@ export interface ReaderAdapter {
 
   /** Emits null when the selection is cleared. */
   onSelection(listener: (selection: ReaderSelection | null) => void): Unsubscribe;
+  clearSelection(): void;
   onLocationChange(listener: (location: ReaderLocation) => void): Unsubscribe;
+
+  /** Replaces the set of highlighted passages. Highlights follow reflow and chapter remounts. */
+  setHighlights(highlights: readonly AnchorRequest[]): void;
+  /** Measures the first visual line of each passage that is currently rendered. */
+  measureAnchors(requests: readonly AnchorRequest[]): AnchorMeasurement[];
+  /**
+   * Fires (at most once per animation frame) when anchor positions may have changed: scroll,
+   * chapter mount, reflow, font or width change, and host resize.
+   */
+  onLayoutChange(listener: () => void): Unsubscribe;
 }

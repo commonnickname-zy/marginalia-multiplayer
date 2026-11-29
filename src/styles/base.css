@@ -76,9 +76,9 @@ body {
 
 .app-margin {
   grid-area: margin;
+  position: relative;
   min-height: 0;
-  padding: var(--space-3);
-  overflow-y: auto;
+  overflow: hidden;
   border-left: 1px solid var(--color-border);
 }
 
