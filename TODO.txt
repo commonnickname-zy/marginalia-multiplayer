@@ -1,0 +1,2 @@
+- Rich theme selection (copy VSC themes?)
+- Fermat recommendation in banner?
