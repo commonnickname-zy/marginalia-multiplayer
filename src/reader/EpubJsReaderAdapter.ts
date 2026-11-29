@@ -14,6 +14,7 @@ import {
 import { spineStepOf } from './cfiSection';
 import { describeRange } from './selectionContext';
 import { flattenToc } from './toc';
+import { resolveTocHref } from './tocHref';
 
 const OPEN_TIMEOUT_MS = 30_000;
 const SELECTION_DEBOUNCE_MS = 100;
@@ -217,8 +218,13 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   }
 
   async getToc(): Promise<TocEntry[]> {
-    const navigation = await this.requireSession().book.loaded.navigation;
-    return flattenToc(navigation.toc);
+    const { book } = this.requireSession();
+    const navigation = await book.loaded.navigation;
+    const navPath = book.packaging.navPath || book.packaging.ncxPath || undefined;
+    return flattenToc(navigation.toc).map((entry) => ({
+      ...entry,
+      href: resolveTocHref(entry.href, navPath, (candidate) => book.spine.get(candidate)?.href),
+    }));
   }
 
   getLocation(): ReaderLocation | null {

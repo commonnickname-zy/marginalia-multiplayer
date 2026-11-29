@@ -4,10 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 
-const outPath = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../e2e/fixtures/synthetic-lantern.epub',
-);
+const fixturesDir = resolve(dirname(fileURLToPath(import.meta.url)), '../e2e/fixtures');
 
 const FIXED_MTIME = new Date(2020, 0, 1, 0, 0, 0);
 
@@ -92,15 +89,17 @@ const chapterXhtml = (c) =>
     `<h1>${escapeXml(c.title)}</h1>\n${c.paragraphs.map((p) => `<p>${escapeXml(p)}</p>`).join('\n')}`,
   );
 
-const navXhtml = xhtml(
-  'Contents',
-  `<nav epub:type="toc" id="toc">
+// `prefix` is the chapter path as seen from the nav document.
+const navXhtml = (prefix) =>
+  xhtml(
+    'Contents',
+    `<nav epub:type="toc" id="toc">
 <h1>Contents</h1>
 <ol>
-${chapters.map((c) => `<li><a href="${c.id}.xhtml">${escapeXml(c.title)}</a></li>`).join('\n')}
+${chapters.map((c) => `<li><a href="${prefix}${c.id}.xhtml">${escapeXml(c.title)}</a></li>`).join('\n')}
 </ol>
 </nav>`,
-);
+  );
 
 const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -110,7 +109,8 @@ const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
 </container>
 `;
 
-const contentOpf = `<?xml version="1.0" encoding="UTF-8"?>
+// `dir` is where chapters and the stylesheet live, `navDir` where nav.xhtml lives (OPF-relative).
+const contentOpf = (dir, navDir) => `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:5b1c3f0e-6d6a-4c52-9a53-2f5d0a7f3c11</dc:identifier>
@@ -120,9 +120,9 @@ const contentOpf = `<?xml version="1.0" encoding="UTF-8"?>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
   </metadata>
   <manifest>
-    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
-    <item id="css" href="style.css" media-type="text/css" />
-${chapters.map((c) => `    <item id="${c.id}" href="${c.id}.xhtml" media-type="application/xhtml+xml" />`).join('\n')}
+    <item id="nav" href="${navDir}nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="css" href="${dir}style.css" media-type="text/css" />
+${chapters.map((c) => `    <item id="${c.id}" href="${dir}${c.id}.xhtml" media-type="application/xhtml+xml" />`).join('\n')}
   </manifest>
   <spine>
 ${chapters.map((c) => `    <itemref idref="${c.id}" />`).join('\n')}
@@ -138,18 +138,29 @@ p { margin: 0 0 1em; }
 const stored = { level: 0, mtime: FIXED_MTIME };
 const deflated = { level: 9, mtime: FIXED_MTIME };
 
-// The EPUB spec requires `mimetype` to be the first entry and stored uncompressed.
-const archive = zipSync({
-  mimetype: [strToU8('application/epub+zip'), stored],
-  'META-INF/container.xml': [strToU8(containerXml), deflated],
-  'OEBPS/content.opf': [strToU8(contentOpf), deflated],
-  'OEBPS/nav.xhtml': [strToU8(navXhtml), deflated],
-  'OEBPS/style.css': [strToU8(styleCss), deflated],
-  ...Object.fromEntries(
-    chapters.map((c) => [`OEBPS/${c.id}.xhtml`, [strToU8(chapterXhtml(c)), deflated]]),
-  ),
-});
+function buildArchive({ dir, navDir, navPrefix }) {
+  // The EPUB spec requires `mimetype` to be the first entry and stored uncompressed.
+  return zipSync({
+    mimetype: [strToU8('application/epub+zip'), stored],
+    'META-INF/container.xml': [strToU8(containerXml), deflated],
+    'OEBPS/content.opf': [strToU8(contentOpf(dir, navDir)), deflated],
+    [`OEBPS/${navDir}nav.xhtml`]: [strToU8(navXhtml(navPrefix)), deflated],
+    [`OEBPS/${dir}style.css`]: [strToU8(styleCss), deflated],
+    ...Object.fromEntries(
+      chapters.map((c) => [`OEBPS/${dir}${c.id}.xhtml`, [strToU8(chapterXhtml(c)), deflated]]),
+    ),
+  });
+}
 
-mkdirSync(dirname(outPath), { recursive: true });
-writeFileSync(outPath, archive);
-console.log(`Wrote ${outPath} (${archive.length} bytes)`);
+const outputs = {
+  'synthetic-lantern.epub': { dir: '', navDir: '', navPrefix: '' },
+  // Real-world layout: nav.xhtml lives elsewhere, so its hrefs are not OPF-relative.
+  'synthetic-nested-toc.epub': { dir: 'Text/', navDir: 'Nav/', navPrefix: '../Text/' },
+};
+
+mkdirSync(fixturesDir, { recursive: true });
+for (const [name, layout] of Object.entries(outputs)) {
+  const archive = buildArchive(layout);
+  writeFileSync(resolve(fixturesDir, name), archive);
+  console.log(`Wrote ${name} (${archive.length} bytes)`);
+}

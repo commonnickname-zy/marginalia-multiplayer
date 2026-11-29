@@ -7,6 +7,9 @@ export const fixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-lantern.epub', import.meta.url),
 );
 export const fixtureSha256 = createHash('sha256').update(readFileSync(fixturePath)).digest('hex');
+export const nestedTocFixturePath = fileURLToPath(
+  new URL('./fixtures/synthetic-nested-toc.epub', import.meta.url),
+);
 
 export const CH1_FIRST = 'At the edge of the salt marsh';
 export const CH1_FIRST_PARAGRAPH =

@@ -6,6 +6,7 @@ import {
   fixtureSha256,
   frames,
   importFixture,
+  nestedTocFixturePath,
   renderedText,
   selectParagraph,
 } from './helpers';
@@ -79,6 +80,20 @@ test.describe('local EPUB reader', () => {
       'location',
     );
 
+    await nav.getByRole('button', { name: CH3_TITLE }).click();
+    await expect.poll(() => renderedText(page)).toContain('By the third week Marta knew');
+    await expect(nav.getByRole('button', { name: CH3_TITLE })).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+  });
+
+  test('navigates when the nav document is not in the package directory', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles(nestedTocFixturePath);
+
+    const nav = page.getByRole('navigation', { name: 'Chapters' });
+    await expect(nav.getByRole('button', { name: CH3_TITLE })).toBeVisible();
     await nav.getByRole('button', { name: CH3_TITLE }).click();
     await expect.poll(() => renderedText(page)).toContain('By the third week Marta knew');
     await expect(nav.getByRole('button', { name: CH3_TITLE })).toHaveAttribute(

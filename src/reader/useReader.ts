@@ -16,6 +16,8 @@ export interface UseReader {
   adapter: ReaderAdapter | null;
   status: ReaderStatus;
   error: string | null;
+  /** Set when jumping to a chapter failed; cleared by the next successful jump. */
+  navigationError: string | null;
   toc: TocEntry[];
   location: ReaderLocation | null;
   selection: ReaderSelection | null;
@@ -34,6 +36,7 @@ export function useReader(
   const [adapter, setAdapter] = useState<ReaderAdapter | null>(null);
   const [status, setStatus] = useState<ReaderStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [navigationError, setNavigationError] = useState<string | null>(null);
   const [toc, setToc] = useState<TocEntry[]>([]);
   const [location, setLocation] = useState<ReaderLocation | null>(null);
   const [selection, setSelection] = useState<ReaderSelection | null>(null);
@@ -48,6 +51,7 @@ export function useReader(
     setLocation(null);
     setSelection(null);
     setError(null);
+    setNavigationError(null);
     const container = containerRef.current;
     if (!blob || !container) {
       setStatus('idle');
@@ -87,8 +91,21 @@ export function useReader(
   }, [blob, createReader]);
 
   const goToHref = useCallback((href: string) => {
-    readerRef.current?.goToHref(href).catch(() => undefined);
+    readerRef.current
+      ?.goToHref(href)
+      .then(() => setNavigationError(null))
+      .catch(() => setNavigationError('Could not jump to that chapter.'));
   }, []);
 
-  return { containerRef, adapter, status, error, toc, location, selection, goToHref };
+  return {
+    containerRef,
+    adapter,
+    status,
+    error,
+    navigationError,
+    toc,
+    location,
+    selection,
+    goToHref,
+  };
 }

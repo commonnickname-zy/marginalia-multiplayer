@@ -102,6 +102,11 @@ export function App({ createReader = createEpubJsReader, noteRepository }: AppPr
         ) : (
           <p className="muted">Open an EPUB to see its chapters.</p>
         )}
+        {reader.navigationError && (
+          <p role="alert" className="alert">
+            {reader.navigationError}
+          </p>
+        )}
         <details className="debug" open>
           <summary className="section-label">Selection</summary>
           <SelectionPanel selection={reader.selection} />

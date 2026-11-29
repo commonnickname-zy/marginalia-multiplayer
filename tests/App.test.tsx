@@ -63,6 +63,18 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'One' })).not.toHaveAttribute('aria-current');
   });
 
+  it('tells the reader when a chapter cannot be opened', async () => {
+    reader.goToHref.mockRejectedValueOnce(new Error('No Section Found'));
+    const { user } = await importBook(reader);
+    await user.click(await screen.findByRole('button', { name: 'Two' }));
+    expect(await screen.findByText('Could not jump to that chapter.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'One' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Could not jump to that chapter.')).not.toBeInTheDocument(),
+    );
+  });
+
   it('displays the selected quote and CFI range, and clears them', async () => {
     await importBook(reader);
     await screen.findByRole('button', { name: 'One' });
