@@ -73,6 +73,54 @@ export interface MembersResponse {
   members: MemberOverview[];
 }
 
+export const EXPORT_FORMAT = 'shared-marginalia-export';
+export const EXPORT_VERSION = 1;
+
+/**
+ * The owner's backup of a library: people, book metadata and every live thread. It holds no EPUB
+ * bytes, no invitation or session secrets and no text of deleted comments or threads.
+ */
+export interface LibraryExport {
+  format: typeof EXPORT_FORMAT;
+  version: typeof EXPORT_VERSION;
+  exportedAt: string;
+  library: LibraryDto;
+  members: MemberOverview[];
+  books: Array<{
+    id: string;
+    title: string;
+    author?: string;
+    /** SHA-256 of the whole EPUB file; the only identity a book has. */
+    fileSha256: string;
+    addedAt: string;
+    addedBy: string;
+    annotations: Array<{
+      id: string;
+      authorId: string;
+      /** EPUB CFI range of the passage, plus the quoted text that was selected. */
+      cfiRange: string;
+      quote: string;
+      prefix?: string;
+      suffix?: string;
+      createdAt: string;
+      /** Root note first, replies after it in order. Deleted comments are kept with an empty body. */
+      comments: Array<{
+        id: string;
+        authorId: string;
+        body: string;
+        createdAt: string;
+        updatedAt: string;
+        version: number;
+        deleted: boolean;
+      }>;
+    }>;
+  }>;
+}
+
+/** The download name for an export made at `now`. */
+export const exportFilename = (now: Date): string =>
+  `marginalia-export-${now.toISOString().slice(0, 10)}.json`;
+
 /** One note or reply. A deleted comment keeps its place in the thread but has no text. */
 export interface CommentDto {
   id: string;
@@ -156,6 +204,7 @@ export type ApiErrorCode =
   | 'payload_too_large'
   | 'unsupported_media_type'
   | 'bad_origin'
+  | 'rate_limited'
   | 'internal';
 
 export interface ApiErrorBody {

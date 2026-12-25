@@ -1,7 +1,9 @@
 // Playwright's backend: a throwaway local D1 (migrated and seeded) behind `wrangler dev` on :8787.
 // The database lives in .wrangler/e2e (gitignored) and is wiped on every run, so it can never
-// touch the database used by `npm run dev:api`.
-import { spawn } from 'node:child_process';
+// touch the database used by `npm run dev:api`. It also builds the app into dist/, which the same
+// Worker serves with the headers from public/_headers: that is the production-like origin the
+// `production` Playwright project tests (http://127.0.0.1:8787).
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -31,8 +33,19 @@ try {
   rmSync(directory, { recursive: true, force: true });
 }
 
-const child = spawn(process.execPath, ['scripts/dev-api.mjs', '--persist-to', persist], {
-  stdio: 'inherit',
+const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  encoding: 'utf8',
 });
+if (build.status !== 0) {
+  console.error(build.stdout, build.stderr);
+  process.exit(build.status ?? 1);
+}
+
+const child = spawn(
+  process.execPath,
+  ['scripts/dev-api.mjs', '--persist-to', persist, '--no-ip-rate-limit'],
+  { stdio: 'inherit' },
+);
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
 child.on('exit', (code) => process.exit(code ?? 0));

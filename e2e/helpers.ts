@@ -10,6 +10,11 @@ export const fixtureSha256 = createHash('sha256').update(readFileSync(fixturePat
 export const nestedTocFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-nested-toc.epub', import.meta.url),
 );
+export const hostileFixturePath = fileURLToPath(
+  new URL('./fixtures/synthetic-hostile.epub', import.meta.url),
+);
+/** Where the hostile book tries to call home. Nothing listens there; tests watch for attempts. */
+export const HOSTILE_HOST = 'http://127.0.0.1:9';
 
 export const CH1_FIRST = 'At the edge of the salt marsh';
 export const CH1_FIRST_PARAGRAPH =
@@ -99,6 +104,43 @@ export const frames = (page: Page) =>
 
 export const renderedText = async (page: Page) =>
   (await frames(page)).map((f) => f.text).join('\n');
+
+/**
+ * Opens the hostile fixture and pokes at everything in it. Returns the requests that reached the
+ * hostile host (aborted, so nothing leaves the machine) and any marker script managed to set.
+ */
+export async function openHostileBook(page: Page) {
+  const contacted: string[] = [];
+  await page.context().route(`${HOSTILE_HOST}/**`, (route) => {
+    contacted.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto('/');
+  await page.getByLabel('EPUB file', { exact: true }).setInputFiles(hostileFixturePath);
+  await expect.poll(() => renderedText(page)).toContain('The hostile book begins here');
+
+  await page.evaluate(() => {
+    for (const frame of document.querySelectorAll('iframe')) {
+      const doc = frame.contentDocument;
+      doc?.querySelector<HTMLElement>('#evil-link')?.click();
+      doc?.querySelector<HTMLElement>('p[onclick]')?.click();
+    }
+  });
+  // Give any handler or remote request that was going to fire a moment to do so.
+  await page.waitForTimeout(500);
+
+  const markers = await page.evaluate(() => {
+    const mark = (target: unknown, key: string) => (target as Record<string, unknown>)[key] ?? null;
+    return {
+      top: mark(window, '__pwned'),
+      frames: [...document.querySelectorAll('iframe')].map((frame) => ({
+        parent: mark(window, '__pwned'),
+        self: frame.contentWindow ? mark(frame.contentWindow, '__pwnedSelf') : null,
+      })),
+    };
+  });
+  return { contacted, markers };
+}
 
 /** Real mouse triple-click on the first line of the paragraph that starts with `prefix`. */
 export async function selectParagraph(page: Page, prefix: string) {

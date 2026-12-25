@@ -13,7 +13,19 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-desktop',
+      testIgnore: /production\//,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      // The built app, served by the Worker with the headers from public/_headers (one origin, as
+      // deployed). Rebuilt by e2e/backend.mjs on every run.
+      name: 'production',
+      testMatch: /production\/.*\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        baseURL: 'http://127.0.0.1:8787',
+      },
     },
   ],
   webServer: [

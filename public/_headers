@@ -1,0 +1,23 @@
+# Headers for the static app (Cloudflare Workers static assets read this file from dist/).
+# The API sets its own, stricter headers in worker/http.ts.
+#
+# Content-Security-Policy notes (the app must still work, so nothing here is decorative):
+#   script-src 'self'    only the bundled app runs; no inline script and no eval anywhere.
+#   style-src            EPUB.js and React set inline styles, and EPUB stylesheets arrive as blob: URLs.
+#   img/font/media blob: the reader rewrites a book's own images, fonts and media into blob: URLs.
+#   frame-src blob:      EPUB.js renders chapters in sandboxed iframes (scripts are disabled).
+#   connect-src 'self'   the app only talks to its own /api; a book can never call out.
+#   base-uri 'self'      EPUB.js gives each chapter frame a same-origin <base>; any other is refused.
+#   Everything else is closed; remote images, fonts, styles and frames in a book are blocked.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src blob:; connect-src 'self'; frame-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+
+# Built files have content-hashed names, so they can be cached forever.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

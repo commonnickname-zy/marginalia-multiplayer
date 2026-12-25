@@ -10,19 +10,28 @@ import path from 'node:path';
 import { SLOT_COUNT, slotToken } from './support/slots.mjs';
 
 export const ORIGIN = 'http://localhost:5173';
-const sameOrigin = { Origin: ORIGIN };
+/** The Worker serving the built app (see playwright.config.ts, `production` project). */
+export const PRODUCTION_ORIGIN = 'http://127.0.0.1:8787';
 
 /** Redeems an invitation with the context's cookie jar, as the join page does. */
-export const redeem = (context: BrowserContext, token: string, pseudonym: string) =>
-  context.request.post(`${ORIGIN}/api/invitations/redeem`, {
-    headers: sameOrigin,
+export const redeem = (
+  context: BrowserContext,
+  token: string,
+  pseudonym: string,
+  origin: string = ORIGIN,
+) =>
+  context.request.post(`${origin}/api/invitations/redeem`, {
+    headers: { Origin: origin },
     data: { token, pseudonym },
   });
 
 /** Owner-only: mints a one-use member invitation and returns its secret token. */
-export async function createInvitation(owner: BrowserContext): Promise<string> {
-  const response = await owner.request.post(`${ORIGIN}/api/invitations`, {
-    headers: sameOrigin,
+export async function createInvitation(
+  owner: BrowserContext,
+  origin: string = ORIGIN,
+): Promise<string> {
+  const response = await owner.request.post(`${origin}/api/invitations`, {
+    headers: { Origin: origin },
     data: {},
   });
   expect(response.status()).toBe(201);
@@ -35,13 +44,14 @@ export async function joinAsMember(
   browser: Browser,
   owner: BrowserContext,
   pseudonym: string,
+  origin: string = ORIGIN,
 ): Promise<{ context: BrowserContext; page: Page }> {
-  const token = await createInvitation(owner);
+  const token = await createInvitation(owner, origin);
   const context = await browser.newContext({
-    baseURL: ORIGIN,
+    baseURL: origin,
     viewport: { width: 1440, height: 900 },
   });
-  const response = await redeem(context, token, pseudonym);
+  const response = await redeem(context, token, pseudonym, origin);
   expect(response.status()).toBe(201);
   return { context, page: await context.newPage() };
 }
@@ -87,8 +97,8 @@ export const test = base.extend<{
     await provide({ ownerToken: claimOwnerToken() });
   },
   ownerPseudonym: 'Owner',
-  page: async ({ page, context, library, ownerPseudonym }, provide) => {
-    const response = await redeem(context, library.ownerToken, ownerPseudonym);
+  page: async ({ page, context, library, ownerPseudonym, baseURL }, provide) => {
+    const response = await redeem(context, library.ownerToken, ownerPseudonym, baseURL ?? ORIGIN);
     expect(response.status(), 'owner invitation redeems').toBe(201);
     await provide(page);
   },

@@ -5,7 +5,7 @@ import {
   type MembersResponse,
   type Role,
 } from '../../shared/api';
-import { requireOwner } from '../auth';
+import { requireOwner, requireOwnerToWrite } from '../auth';
 import { HttpError, json, noContent, readJson, type Clock, type Env } from '../http';
 import { hashToken, newId, randomToken } from '../tokens';
 
@@ -16,7 +16,7 @@ export async function createInvitation(
   env: Env,
   clock: Clock,
 ): Promise<Response> {
-  const principal = await requireOwner(request, env, clock);
+  const principal = await requireOwnerToWrite(request, env, clock);
   const parsed = parseCreateInvitationRequest(await readJson(request));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
 
@@ -76,7 +76,7 @@ export async function revokeMember(
   clock: Clock,
   memberId: string,
 ): Promise<Response> {
-  const principal = await requireOwner(request, env, clock);
+  const principal = await requireOwnerToWrite(request, env, clock);
   if (memberId === principal.memberId) {
     throw new HttpError(400, 'invalid_request', 'The owner cannot revoke themselves.');
   }

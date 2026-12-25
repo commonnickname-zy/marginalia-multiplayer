@@ -19,7 +19,13 @@ test.describe('invitation-only access', () => {
     await expect(page.getByRole('button', { name: 'Add EPUB' })).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Books' })).toHaveCount(0);
 
-    for (const path of ['/api/me', '/api/library', '/api/books', '/api/members']) {
+    for (const path of [
+      '/api/me',
+      '/api/library',
+      '/api/library/export',
+      '/api/books',
+      '/api/members',
+    ]) {
       expect((await context.request.get(`${ORIGIN}${path}`)).status(), path).toBe(401);
     }
     const attempt = await context.request.post(`${ORIGIN}/api/books`, {

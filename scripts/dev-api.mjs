@@ -13,6 +13,8 @@ const { values } = parseArgs({
     port: { type: 'string', default: '8787' },
     'persist-to': { type: 'string' },
     origin: { type: 'string', default: 'http://localhost:5173' },
+    // Every test shares one address, so the per-address limit on failed sign-ins is switched off.
+    'no-ip-rate-limit': { type: 'boolean', default: false },
   },
 });
 
@@ -40,6 +42,7 @@ const args = [
   `ALLOWED_ORIGINS:${values.origin}`,
 ];
 if (values['persist-to']) args.push('--persist-to', values['persist-to']);
+if (values['no-ip-rate-limit']) args.push('--var', 'DEV_NO_IP_RATE_LIMIT:true');
 
 const child = spawn(process.execPath, args, { stdio: 'inherit' });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));

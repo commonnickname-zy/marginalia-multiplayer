@@ -8,7 +8,7 @@ directory = "./dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# Replace database_id with the id from `wrangler d1 create` when deploying (Stage 6).
+# Replace database_id with the id from `wrangler d1 create` when deploying (Stage 7).
 [[d1_databases]]
 binding = "DB"
 database_name = "shared-marginalia"

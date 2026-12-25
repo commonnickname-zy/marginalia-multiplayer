@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LIMITS, type MemberOverview } from '../../shared/api';
+import { LIMITS, exportFilename, type MemberOverview } from '../../shared/api';
 import { ApiError, type ApiClient } from '../api/client';
+import { downloadJson } from '../library/download';
 import { Button } from './Button';
 
 const describe = (cause: unknown) =>
@@ -11,12 +12,15 @@ export interface MembersPanelProps {
   /** The signed-in owner; they cannot be revoked. */
   selfId: string;
   onBack: () => void;
+  /** Saves the export on this device. Replaceable so tests need no browser download. */
+  download?: (filename: string, data: unknown) => void;
 }
 
-/** Owner-only: issue one-use invitations and revoke members. */
-export function MembersPanel({ api, selfId, onBack }: MembersPanelProps) {
+/** Owner-only: issue one-use invitations, revoke members and download a backup. */
+export function MembersPanel({ api, selfId, onBack, download = downloadJson }: MembersPanelProps) {
   const [members, setMembers] = useState<MemberOverview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [invite, setInvite] = useState<{ url: string; expiresAt: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,6 +68,21 @@ export function MembersPanel({ api, selfId, onBack }: MembersPanelProps) {
     }
   };
 
+  const exportLibrary = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await api.exportLibrary();
+      download(exportFilename(new Date()), data);
+      setNotice("Export downloaded. It holds everyone's shared notes, so keep it private.");
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="members" aria-label="Members">
       <div className="members__head">
@@ -98,6 +117,20 @@ export function MembersPanel({ api, selfId, onBack }: MembersPanelProps) {
           />
           <p className="muted">Expires {new Date(invite.expiresAt).toLocaleString()}.</p>
         </div>
+      )}
+
+      <h3>Back up the library</h3>
+      <p className="muted">
+        Downloads a JSON file with members, book details and every shared note and reply. It never
+        contains EPUB files, invitation links or sign-in secrets.
+      </p>
+      <Button disabled={busy} onClick={() => void exportLibrary()}>
+        Download export
+      </Button>
+      {notice && (
+        <p role="status" className="muted">
+          {notice}
+        </p>
       )}
 
       <h3>Everyone</h3>

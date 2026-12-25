@@ -14,6 +14,7 @@ import {
   sessionExpiry,
 } from '../auth';
 import { HttpError, json, noContent, readJson, type Clock, type Env } from '../http';
+import { assertBelowLimit, clientSubject, consume, LIMITS } from '../rateLimit';
 import { hashToken, newId, randomToken } from '../tokens';
 
 interface LibraryRow {
@@ -43,12 +44,29 @@ const invalidInvitation = () =>
     'This invitation is not valid. It may have expired or already been used.',
   );
 
-/** Public. Redeems a one-use invitation, creates the member and starts a session. */
+/**
+ * Public. Redeems a one-use invitation, creates the member and starts a session. Failed attempts
+ * count against a per-address allowance; successful sign-ins do not.
+ */
 export async function redeemInvitation(
   request: Request,
   env: Env,
   clock: Clock,
 ): Promise<Response> {
+  const limited = env.DEV_NO_IP_RATE_LIMIT !== 'true';
+  const subject = await clientSubject(request);
+  if (limited) await assertBelowLimit(env, clock, LIMITS.redeemFailure, subject);
+  try {
+    return await redeem(request, env, clock);
+  } catch (error) {
+    if (limited && error instanceof HttpError && error.status < 500) {
+      await consume(env, clock, LIMITS.redeemFailure, subject);
+    }
+    throw error;
+  }
+}
+
+async function redeem(request: Request, env: Env, clock: Clock): Promise<Response> {
   const parsed = parseRedeemRequest(await readJson(request));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
   const { token, pseudonym } = parsed.value;

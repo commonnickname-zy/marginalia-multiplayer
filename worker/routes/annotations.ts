@@ -9,7 +9,7 @@ import {
   type CreateAnnotationResponse,
   type DeleteCommentResponse,
 } from '../../shared/api';
-import { requireMember, type Principal } from '../auth';
+import { requireMember, requireMemberToWrite, type Principal } from '../auth';
 import { HttpError, NOTE_BODY_BYTES, json, readJson, type Clock, type Env } from '../http';
 
 interface AnnotationRow {
@@ -147,7 +147,7 @@ export async function createAnnotation(
   clock: Clock,
   bookId: string,
 ): Promise<Response> {
-  const principal = await requireMember(request, env, clock);
+  const principal = await requireMemberToWrite(request, env, clock);
   const parsed = parseCreateAnnotationRequest(await readJson(request, NOTE_BODY_BYTES));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
   const input = parsed.value;
@@ -213,7 +213,7 @@ export async function createComment(
   clock: Clock,
   annotationId: string,
 ): Promise<Response> {
-  const principal = await requireMember(request, env, clock);
+  const principal = await requireMemberToWrite(request, env, clock);
   const parsed = parseCreateCommentRequest(await readJson(request, NOTE_BODY_BYTES));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
   const input = parsed.value;
@@ -273,7 +273,7 @@ export async function editComment(
   clock: Clock,
   commentId: string,
 ): Promise<Response> {
-  const principal = await requireMember(request, env, clock);
+  const principal = await requireMemberToWrite(request, env, clock);
   const parsed = parseEditCommentRequest(await readJson(request, NOTE_BODY_BYTES));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
 
@@ -314,7 +314,7 @@ export async function deleteComment(
   clock: Clock,
   commentId: string,
 ): Promise<Response> {
-  const principal = await requireMember(request, env, clock);
+  const principal = await requireMemberToWrite(request, env, clock);
   const row = await findComment(env, principal.libraryId, commentId);
   if (!row) throw notFound('Comment');
   if (row.author_id !== principal.memberId && principal.role !== 'owner') {
@@ -336,7 +336,7 @@ export async function deleteComment(
         WHERE id = ?2 AND deleted_at IS NULL`,
     ).bind(now, commentId),
     env.DB.prepare(
-      `UPDATE annotation SET deleted_at = ?1
+      `UPDATE annotation SET deleted_at = ?1, quote = '', prefix = NULL, suffix = NULL
         WHERE id = ?2 AND deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM comment WHERE annotation_id = ?2 AND deleted_at IS NULL)`,
     ).bind(now, row.annotation_id),

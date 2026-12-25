@@ -85,6 +85,22 @@ describe('API client', () => {
     expect(fetchStub.mock.calls[0]![0]).toBe('/api/members/a%2Fb%3Fc/revoke');
   });
 
+  it('reads the owner export with a plain GET and surfaces a rate limit', async () => {
+    const { api, fetchStub } = clientWith(() => reply(200, { format: 'shared-marginalia-export' }));
+    await expect(api.exportLibrary()).resolves.toEqual({ format: 'shared-marginalia-export' });
+    expect(fetchStub.mock.calls[0]![0]).toBe('/api/library/export');
+    expect(fetchStub.mock.calls[0]![1]?.method).toBe('GET');
+
+    const limited = clientWith(() =>
+      reply(429, { error: { code: 'rate_limited', message: 'Too many requests.' } }),
+    );
+    await expect(limited.api.exportLibrary()).rejects.toMatchObject({
+      status: 429,
+      code: 'rate_limited',
+    });
+    expect(limited.onUnauthenticated).not.toHaveBeenCalled();
+  });
+
   it('creates invitations with an optional lifetime', async () => {
     const { api, fetchStub } = clientWith(() =>
       reply(201, { invitation: { id: 'i', token: 't', expiresAt: 'x' } }),

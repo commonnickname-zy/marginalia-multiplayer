@@ -153,7 +153,7 @@ Use cryptographically secure random tokens (e.g., at least 256 bits). Store thei
 - Set a restrictive application CSP where feasible, avoid third-party telemetry, and never claim that invite-only access implies end-to-end encryption.
 - Exact EPUB files are private to devices, **but quoted selected text and annotations are intentionally sent to the hosted server**. Make that clear to participants.
 
-## 7. Initial API contract (Stage 4–5)
+## 7. Initial API contract (Stages 4–6)
 
 All responses JSON; consistent `{ error: { code, message } }` shape and meaningful HTTP status codes. All protected endpoints require a valid session. Enforce input-size limits and stable pagination when needed. The API may evolve behind typed client functions.
 
@@ -229,11 +229,21 @@ No public `GET /api/books`, no EPUB upload endpoint, no anonymous writing endpoi
 
 **Do not:** introduce WebSockets or real-time presence just to handle occasional messages.
 
-### Stage 6 — Hardening, export, and deployment
+### Stage 6 — Hardening, export, and deployment readiness
 
-**Build:** Consistent loading/error/empty states; accessible overlay/focus behavior; robust collision/cluster layout; mobile-width fallback (not full mobile reader); input validation; migration documentation; secure cookie and origin handling; rate limiting; backups/export of library metadata and threads; deploy instructions and owner recovery procedure. Run dependency/security review, verify EPUB script sandbox, and audit network traffic for accidental book content uploads.
+**Build (everything that can be built and verified on a developer machine, with no Cloudflare account):** Consistent loading/error/empty states; accessible overlay/focus behavior; robust collision/cluster layout; mobile-width fallback (not full mobile reader); input validation; migration documentation; secure cookie and origin handling; rate limiting; export of library metadata and threads; security headers and a restrictive CSP for the built app; a deploy runbook, owner recovery procedure and participant data notice written for Stage 7. Run dependency/security review, verify the EPUB script sandbox with a hostile fixture, and audit network traffic for accidental book content uploads. Verify against a locally served production build (`wrangler dev` serving `dist/`), not only the Vite dev server.
 
-**Acceptance criteria:** Fresh deployment can be bootstrapped from documented steps; owner creates invites without touching SQL; exported JSON can be downloaded and later interpreted; a basic recovery checklist exists; all MVP acceptance tests pass in an actual deployed environment. Confirm every server route is private by default.
+**Acceptance criteria:** Every server route is private by default (checked by a test over the route table); owner creates invites and downloads an export without touching SQL; exported JSON is documented and contains no EPUB bytes; rate limits return `429` with `Retry-After`; the built app, served with its production headers, runs the full reading and note flow with no CSP violations; a hostile EPUB cannot run script or reach another origin; all local checks (lint, type-check, unit, Worker and e2e tests, build) pass; the deploy runbook and recovery checklist exist and `wrangler deploy --dry-run` bundles the Worker.
+
+**Do not:** create Cloudflare resources, deploy, or point anything at a real domain; that is Stage 7.
+
+### Stage 7 — Deployment and live acceptance
+
+**Build:** Perform the first real deployment by following the Stage 6 runbook: create the D1 database, apply migrations remotely, bootstrap the owner, deploy the Worker and static assets on one origin, and fix whatever the runbook got wrong. Confirm the `__Host-` `Secure` cookie, security headers and CSP as delivered by Cloudflare, and that rate limits behave behind the real `CF-Connecting-IP`. Rehearse the owner recovery and the export/restore checklist against the live database.
+
+**Acceptance criteria:** A fresh deployment can be bootstrapped from the documented steps alone; two real browsers on different devices join by invitation and exchange notes and replies; the MVP acceptance tests in section 10 pass in the deployed environment; unauthenticated requests get `401` on every private route; no EPUB bytes appear in any request; the export downloads and the recovery checklist works.
+
+**Do not:** add features; record every deviation found in the runbook instead.
 
 ### Later stages (not MVP)
 

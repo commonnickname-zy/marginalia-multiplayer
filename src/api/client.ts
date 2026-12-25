@@ -14,6 +14,7 @@ import type {
   CreateInvitationResponse,
   DeleteCommentResponse,
   EditCommentRequest,
+  LibraryExport,
   MemberOverview,
   MembersResponse,
   MeResponse,
@@ -46,6 +47,8 @@ export interface ApiClient {
   createInvitation(expiresInDays?: number): Promise<CreateInvitationResponse['invitation']>;
   listMembers(): Promise<MemberOverview[]>;
   revokeMember(memberId: string): Promise<void>;
+  /** Owner only: everything shared in the library, without any EPUB bytes. */
+  exportLibrary(): Promise<LibraryExport>;
   listAnnotations(bookId: string): Promise<AnnotationDto[]>;
   createAnnotation(
     bookId: string,
@@ -138,6 +141,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listMembers: async () => (await call<MembersResponse>('GET', '/api/members')).members,
     revokeMember: (memberId) =>
       call<void>('POST', `/api/members/${encodeURIComponent(memberId)}/revoke`),
+    exportLibrary: () => call<LibraryExport>('GET', '/api/library/export'),
     listAnnotations: async (bookId) =>
       (
         await call<AnnotationsResponse>(

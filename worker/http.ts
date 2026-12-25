@@ -6,6 +6,8 @@ export interface Env {
   DEV_INSECURE_COOKIES?: string;
   /** Dev only: extra browser origins (comma-separated) that may call the API, e.g. the Vite server. */
   ALLOWED_ORIGINS?: string;
+  /** Dev/e2e only: skip the per-address limit on failed sign-ins, as every test shares one address. */
+  DEV_NO_IP_RATE_LIMIT?: string;
 }
 
 export type Clock = () => Date;
@@ -15,6 +17,7 @@ export class HttpError extends Error {
     readonly status: number,
     readonly code: ApiErrorCode,
     message: string,
+    readonly headers: Record<string, string> = {},
   ) {
     super(message);
   }
@@ -43,7 +46,7 @@ export function noContent(headers: HeadersInit = {}): Response {
 
 export function errorResponse(error: HttpError): Response {
   const body: ApiErrorBody = { error: { code: error.code, message: error.message } };
-  return json(body, error.status);
+  return json(body, error.status, error.headers);
 }
 
 const MAX_BODY_BYTES = 4096;

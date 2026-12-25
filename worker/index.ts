@@ -7,24 +7,34 @@ import {
   listAnnotations,
 } from './routes/annotations';
 import { addBook, listBooks } from './routes/books';
+import { exportLibrary } from './routes/export';
 import { createInvitation, listMembers, revokeMember } from './routes/members';
 import { getLibrary, getMe, logout, redeemInvitation } from './routes/session';
 
 type Handler = (request: Request, env: Env, clock: Clock, params: string[]) => Promise<Response>;
 
-interface Route {
+export interface Route {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   pattern: RegExp;
   handler: Handler;
+  /** Reachable without a session. Only these two may be; a test enforces it. */
+  public?: true;
 }
 
 const UUID = '([0-9a-f-]{36})';
 
-const routes: Route[] = [
-  { method: 'POST', pattern: /^\/api\/invitations\/redeem$/, handler: redeemInvitation },
+export const routes: Route[] = [
+  {
+    method: 'POST',
+    pattern: /^\/api\/invitations\/redeem$/,
+    handler: redeemInvitation,
+    public: true,
+  },
   { method: 'GET', pattern: /^\/api\/me$/, handler: getMe },
-  { method: 'POST', pattern: /^\/api\/logout$/, handler: logout },
+  // Clears the cookie and reveals nothing, so it needs no session.
+  { method: 'POST', pattern: /^\/api\/logout$/, handler: logout, public: true },
   { method: 'GET', pattern: /^\/api\/library$/, handler: getLibrary },
+  { method: 'GET', pattern: /^\/api\/library\/export$/, handler: exportLibrary },
   { method: 'GET', pattern: /^\/api\/books$/, handler: listBooks },
   { method: 'POST', pattern: /^\/api\/books$/, handler: addBook },
   {
@@ -61,7 +71,7 @@ const routes: Route[] = [
   },
 ];
 
-/** Every /api route requires a valid session except redeeming an invitation. */
+/** Every /api route requires a valid session except redeeming an invitation and logging out. */
 export async function handleRequest(
   request: Request,
   env: Env,

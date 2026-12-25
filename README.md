@@ -2,7 +2,7 @@
 
 A private, desktop-first EPUB reading room for a small group of friends. Each reader supplies their own copy of an EPUB, which never leaves their browser; the group shares only margin notes. See [DESIGN.md](DESIGN.md) for the product and architecture specification and the staged roadmap.
 
-**Current status: Stage 5 (shared annotation threads).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and now the group's notes and replies.
+**Current status: Stage 6 (hardening and export, local only).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and the group's notes and replies. Stage 6 added per-member and per-address rate limits, strict security headers (`public/_headers`), an owner JSON export (Members, then Download export) and a production-like e2e project. Nothing is deployed yet. See [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this browser's IndexedDB, opened, and its metadata (title, author, hash) is added to the shared shelf. Read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread. Text size/width and your reading position are stored per book in this browser, keyed by the file's SHA-256.
 
@@ -52,7 +52,9 @@ npm run typecheck    # type-check only
 npm run lint         # ESLint
 npm run format       # Prettier (write); `npm run format:check` to verify only
 npm test             # Vitest unit/component tests (tests/)
-npm run test:e2e     # Playwright e2e tests (e2e/); starts Vite and a throwaway seeded Worker/D1
+npm run test:e2e     # Playwright e2e tests (e2e/); starts Vite and a throwaway seeded Worker/D1, and also
+                     # builds dist/ and serves it via wrangler dev for the `production` project
+npx playwright test --project=production   # only the built-app (headers/CSP) tests
 npm run fixtures:build  # regenerate the synthetic EPUBs in e2e/fixtures/
 ```
 
@@ -79,7 +81,7 @@ Open the printed link, choose a pseudonym, and you are the owner. Use **Members*
 
 ### When a Cloudflare account is needed
 
-Only to deploy (Stage 6): `wrangler d1 create`, setting `database_id` in `wrangler.toml`, `wrangler d1 migrations apply DB --remote`, `node scripts/bootstrap-owner.mjs --remote --origin https://your-domain` and `wrangler deploy`. Wrangler is pinned to 4.86.0 because newer releases require Node 22.
+Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangler.toml`, `wrangler d1 migrations apply DB --remote`, `node scripts/bootstrap-owner.mjs --remote --origin https://your-domain` and `wrangler deploy`. Wrangler is pinned to 4.86.0 because newer releases require Node 22.
 
 ## Layout
 

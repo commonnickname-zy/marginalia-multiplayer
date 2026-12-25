@@ -1,5 +1,6 @@
 import type { Role } from '../shared/api';
 import { HttpError, type Clock, type Env } from './http';
+import { consume, LIMITS } from './rateLimit';
 import { hashToken } from './tokens';
 
 export const SESSION_DAYS = 30;
@@ -96,5 +97,26 @@ export async function requireOwner(request: Request, env: Env, clock: Clock): Pr
   if (principal.role !== 'owner') {
     throw new HttpError(403, 'forbidden', 'Only the library owner can do this.');
   }
+  return principal;
+}
+
+/** Like `requireMember`, and counts the request against the member's write allowance. */
+export async function requireMemberToWrite(
+  request: Request,
+  env: Env,
+  clock: Clock,
+): Promise<Principal> {
+  const principal = await requireMember(request, env, clock);
+  await consume(env, clock, LIMITS.write, principal.memberId);
+  return principal;
+}
+
+export async function requireOwnerToWrite(
+  request: Request,
+  env: Env,
+  clock: Clock,
+): Promise<Principal> {
+  const principal = await requireOwner(request, env, clock);
+  await consume(env, clock, LIMITS.write, principal.memberId);
   return principal;
 }

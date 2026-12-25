@@ -1,5 +1,5 @@
 import { parseAddBookRequest, type AddBookResponse, type BookDto } from '../../shared/api';
-import { requireMember } from '../auth';
+import { requireMember, requireMemberToWrite } from '../auth';
 import { HttpError, json, readJson, type Clock, type Env } from '../http';
 import { newId } from '../tokens';
 
@@ -36,7 +36,7 @@ export async function listBooks(request: Request, env: Env, clock: Clock): Promi
 
 /** Adds shelf metadata. If the library already has this file hash, returns the existing book. */
 export async function addBook(request: Request, env: Env, clock: Clock): Promise<Response> {
-  const principal = await requireMember(request, env, clock);
+  const principal = await requireMemberToWrite(request, env, clock);
   const parsed = parseAddBookRequest(await readJson(request));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
   const { title, author, fileSha256 } = parsed.value;

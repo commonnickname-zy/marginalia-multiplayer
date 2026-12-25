@@ -26,8 +26,9 @@ function setup() {
   const api = fakeApi();
   api.listMembers.mockResolvedValue(members);
   const onBack = vi.fn();
-  render(<MembersPanel api={api} selfId="owner-1" onBack={onBack} />);
-  return { api, onBack, user: userEvent.setup() };
+  const download = vi.fn();
+  render(<MembersPanel api={api} selfId="owner-1" onBack={onBack} download={download} />);
+  return { api, onBack, download, user: userEvent.setup() };
 }
 
 describe('MembersPanel', () => {
@@ -74,6 +75,31 @@ describe('MembersPanel', () => {
     api.createInvitation.mockRejectedValueOnce(new ApiError(403, 'forbidden', 'Owners only.'));
     await user.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Owners only.');
+    expect(screen.getByText('Heron')).toBeInTheDocument();
+  });
+
+  it('downloads the library export under a dated name and says it is private', async () => {
+    const { api, download, user } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Download export' }));
+    expect(api.exportLibrary).toHaveBeenCalledOnce();
+    expect(download).toHaveBeenCalledOnce();
+    const [filename, data] = download.mock.calls[0] as [string, { format: string }];
+    expect(filename).toMatch(/^marginalia-export-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(data.format).toBe('shared-marginalia-export');
+    expect(await screen.findByRole('status')).toHaveTextContent(/keep it private/);
+  });
+
+  it('shows the server’s message when an export or invitation is rate limited', async () => {
+    const { api, download, user } = setup();
+    const limited = new ApiError(
+      429,
+      'rate_limited',
+      'Too many requests. Try again in 30 seconds.',
+    );
+    api.exportLibrary.mockRejectedValueOnce(limited);
+    await user.click(await screen.findByRole('button', { name: 'Download export' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 30 seconds');
+    expect(download).not.toHaveBeenCalled();
     expect(screen.getByText('Heron')).toBeInTheDocument();
   });
 

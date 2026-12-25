@@ -1,0 +1,143 @@
+// The built app, served by the Worker with the headers from public/_headers, on one origin: this is
+// what a deployment serves. (Stage 7 repeats the essentials against the real Cloudflare edge.)
+import type { Page } from '@playwright/test';
+import { PRODUCTION_ORIGIN, expect, joinAsMember, test } from '../fixtures';
+import {
+  CH1_FIRST,
+  HOSTILE_HOST,
+  epubLeaks,
+  importFixture,
+  openHostileBook,
+  renderedText,
+  selectParagraph,
+  watchRequests,
+} from '../helpers';
+
+const P1 = 'At the edge of the salt marsh';
+const IGNORED_CONSOLE = /unload is not allowed/; // EPUB.js registers an unload handler in each frame
+
+/** Console errors (which is where CSP violations are reported) and uncaught exceptions. */
+function trackErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !IGNORED_CONSOLE.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  return errors;
+}
+
+const directives = (policy: string): Map<string, string[]> =>
+  new Map(
+    policy
+      .split(';')
+      .map((part) => part.trim().split(/\s+/))
+      .filter((parts) => parts[0])
+      .map(([name, ...values]) => [name!, values] as const),
+  );
+
+test.describe('security headers on the built app', () => {
+  test('the app shell is served with a strict CSP and hardening headers', async ({ request }) => {
+    for (const path of ['/', '/join', '/anything/else']) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(await response.text(), path).toContain('<div id="root">');
+      const headers = response.headers();
+
+      const csp = directives(headers['content-security-policy'] ?? '');
+      expect(csp.get('default-src'), path).toEqual(["'none'"]);
+      expect(csp.get('script-src'), path).toEqual(["'self'"]); // no inline script, no eval
+      expect(csp.get('frame-ancestors'), path).toEqual(["'none'"]);
+      expect(csp.get('object-src'), path).toEqual(["'none'"]);
+      expect(csp.get('connect-src'), path).toEqual(["'self'"]);
+      expect(headers['x-content-type-options'], path).toBe('nosniff');
+      expect(headers['x-frame-options'], path).toBe('DENY');
+      expect(headers['referrer-policy'], path).toBe('no-referrer');
+      expect(headers['permissions-policy'], path).toContain('camera=()');
+    }
+  });
+
+  test('hashed assets are cacheable forever, and the API stays uncacheable and locked down', async ({
+    request,
+  }) => {
+    const html = await (await request.get('/')).text();
+    const script = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
+    expect(script, 'the page loads one bundled script').toBeTruthy();
+    const asset = await request.get(script!);
+    expect(asset.headers()['cache-control']).toContain('immutable');
+    expect(asset.headers()['content-type']).toContain('javascript');
+
+    const api = await request.get('/api/me');
+    expect(api.status()).toBe(401);
+    expect(api.headers()['cache-control']).toBe('no-store');
+    expect(api.headers()['content-security-policy']).toContain("default-src 'none'");
+    expect(api.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+  });
+});
+
+test.describe('the app under its production policy', () => {
+  test('reading, posting and syncing notes works with no policy violations', async ({
+    page,
+    browser,
+  }) => {
+    const errors = trackErrors(page);
+    const requests = watchRequests(page);
+    await page.goto('/');
+    await importFixture(page);
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+
+    await selectParagraph(page, P1);
+    await page.getByRole('button', { name: 'Add note' }).click();
+    const composer = page.getByRole('dialog', { name: 'New note' });
+    await composer.getByRole('textbox', { name: 'Your note' }).fill('Why a single lantern?');
+    await composer.getByRole('button', { name: 'Post to group' }).click();
+    await expect(composer).toHaveCount(0);
+    await expect(
+      page.locator('.margin-preview', { hasText: 'Why a single lantern?' }),
+    ).toBeVisible();
+
+    // A second reader, on their own device storage, sees it beside the same passage and replies.
+    const { context, page: friend } = await joinAsMember(
+      browser,
+      page.context(),
+      'Marta',
+      PRODUCTION_ORIGIN,
+    );
+    const friendErrors = trackErrors(friend);
+    await friend.goto('/');
+    await importFixture(friend);
+    const preview = friend.locator('.margin-preview', { hasText: 'Why a single lantern?' });
+    await expect(preview).toBeVisible();
+    await preview.click();
+    const thread = friend.getByRole('dialog', { name: 'Note thread' });
+    await thread.getByRole('textbox', { name: 'Reply' }).fill('Because it never goes out.');
+    await thread.getByRole('button', { name: 'Post reply' }).click();
+    await expect(thread.getByText('Because it never goes out.')).toBeVisible();
+
+    expect(errors, 'owner console').toEqual([]);
+    expect(friendErrors, 'friend console').toEqual([]);
+    // Everything the page fetched came from its own origin or from blob:/data: URLs.
+    const foreign = requests.filter(
+      (request) =>
+        !/^(blob:|data:)/.test(request.url) && !request.url.startsWith(PRODUCTION_ORIGIN),
+    );
+    expect(foreign).toEqual([]);
+    expect(epubLeaks(requests)).toEqual([]);
+    await context.close();
+  });
+
+  test('a hostile book can neither run script nor reach another origin', async ({ page }) => {
+    const errors = trackErrors(page);
+    const { contacted, markers } = await openHostileBook(page);
+
+    expect(markers.top, 'no script reached the reader window').toBeNull();
+    expect(markers.frames.every((frame) => frame.self === null)).toBe(true);
+    expect(contacted, `nothing reached ${HOSTILE_HOST}`).toEqual([]);
+
+    // Its remote image, stylesheet, frame and object were refused by the policy, loudly.
+    expect(errors.some((message) => /Content Security Policy/i.test(message))).toBe(true);
+    // The book's metadata is shown as text, never parsed as markup.
+    await expect(page.locator('img[src="x"]')).toHaveCount(0);
+  });
+});

@@ -20,6 +20,8 @@ export interface CallOptions {
   origin?: string | null;
   contentType?: string | null;
   rawBody?: string;
+  /** Sets CF-Connecting-IP, as Cloudflare's edge does. */
+  ip?: string;
 }
 
 /** A real (local) D1 database from Miniflare, migrated with the repository's SQL files. */
@@ -63,6 +65,7 @@ export async function call(
     headers.set('Origin', options.origin ?? ORIGIN);
   }
   if (options.cookie) headers.set('Cookie', options.cookie);
+  if (options.ip) headers.set('CF-Connecting-IP', options.ip);
   const raw =
     options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
   if (raw !== undefined && options.contentType !== null) {

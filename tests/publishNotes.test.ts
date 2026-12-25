@@ -94,6 +94,25 @@ describe('publishNotes', () => {
     expect(api.createAnnotation).toHaveBeenCalledTimes(2);
   });
 
+  it('stops at a rate limit, explains it, and keeps every unsent note', async () => {
+    const { api, remove, removed } = setup();
+    api.createAnnotation.mockImplementation(async (_book, request) => {
+      if (request.id === 'n2') {
+        throw new ApiError(429, 'rate_limited', 'Too many requests. Try again in 20 seconds.');
+      }
+      return created;
+    });
+    const outcome = await publishNotes(api, 'b', [note('n1'), note('n2'), note('n3')], remove);
+    expect(outcome).toEqual({
+      published: 1,
+      total: 3,
+      stoppedOffline: false,
+      failure: 'Too many requests. Try again in 20 seconds.',
+    });
+    expect(removed).toEqual(['n1']);
+    expect(api.createAnnotation).toHaveBeenCalledTimes(2); // n3 was never attempted
+  });
+
   it('keeps the local copy when a reply fails, so a retry resumes without duplicating', async () => {
     const { api, remove, removed } = setup();
     api.addComment.mockRejectedValueOnce(new ApiError(0, 'network', 'Could not reach the server.'));

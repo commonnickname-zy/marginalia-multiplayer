@@ -174,3 +174,72 @@ for (const [name, layout] of Object.entries(outputs)) {
   writeFileSync(resolve(fixturesDir, name), archive);
   console.log(`Wrote ${name} (${archive.length} bytes)`);
 }
+
+// A hostile book for the sandbox tests: every way an EPUB might try to run script, call home or
+// navigate the reader away. Nothing here should execute or reach the network. The tracker host is
+// a closed local port; tests watch for any attempt to contact it.
+const HOSTILE_HOST = 'http://127.0.0.1:9';
+const hostileBody = `<h1>Hostile Chapter</h1>
+<p>The hostile book begins here, and it keeps its manners.</p>
+<script>window.parent.__pwned = 'script'; window.__pwnedSelf = 'script'; new Image().src = '${HOSTILE_HOST}/script.png';</script>
+<img src="${HOSTILE_HOST}/tracker.png" alt="tracker" onerror="window.parent.__pwned = 'onerror'" />
+<p onclick="window.parent.__pwned = 'onclick'">A paragraph with a handler.</p>
+<p><a id="evil-link" href="javascript:window.parent.__pwned = 'link'">A script link.</a></p>
+<svg xmlns="http://www.w3.org/2000/svg" onload="window.parent.__pwned = 'svg'"><circle r="1" /></svg>
+<iframe src="${HOSTILE_HOST}/frame.html"></iframe>
+<object data="${HOSTILE_HOST}/object.swf"></object>
+<meta http-equiv="refresh" content="0;url=${HOSTILE_HOST}/redirect" />
+<p>The second paragraph is ordinary text that a reader can select.</p>`;
+
+const hostileXhtml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Hostile</title>
+  <link rel="stylesheet" type="text/css" href="${HOSTILE_HOST}/evil.css" />
+  <style>@import url('${HOSTILE_HOST}/import.css'); body { background: url('${HOSTILE_HOST}/bg.png'); }</style>
+</head>
+<body onload="window.parent.__pwned = 'bodyload'">
+${hostileBody}
+</body>
+</html>
+`;
+
+const hostileOpf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:uuid:7e2d1a90-4b0e-4f55-8d1c-0a3b6c9d2e77</dc:identifier>
+    <dc:title>Hostile &lt;img src=x onerror="window.__pwned='title'"&gt; Book</dc:title>
+    <dc:creator>&lt;script&gt;window.__pwned='author'&lt;/script&gt;</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="hostile" href="hostile.xhtml" media-type="application/xhtml+xml" properties="scripted remote-resources" />
+  </manifest>
+  <spine>
+    <itemref idref="hostile" />
+  </spine>
+</package>
+`;
+
+const hostileNav = xhtml(
+  'Contents',
+  `<nav epub:type="toc" id="toc">
+<ol>
+<li><a href="hostile.xhtml">Hostile &lt;b onmouseover="window.parent.__pwned='toc'"&gt;Chapter&lt;/b&gt;</a></li>
+</ol>
+</nav>`,
+);
+
+const hostile = zipSync({
+  mimetype: [strToU8('application/epub+zip'), stored],
+  'META-INF/container.xml': [strToU8(containerXml), deflated],
+  'OEBPS/content.opf': [strToU8(hostileOpf), deflated],
+  'OEBPS/nav.xhtml': [strToU8(hostileNav), deflated],
+  'OEBPS/hostile.xhtml': [strToU8(hostileXhtml), deflated],
+});
+writeFileSync(resolve(fixturesDir, 'synthetic-hostile.epub'), hostile);
+console.log(`Wrote synthetic-hostile.epub (${hostile.length} bytes)`);
