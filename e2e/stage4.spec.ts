@@ -149,6 +149,7 @@ test.describe('shared shelf between members', () => {
       'author',
       'fileSha256',
       'id',
+      'noteCount',
       'title',
     ]);
     expect(body.books[0]!['fileSha256']).toBe(fixtureSha256);

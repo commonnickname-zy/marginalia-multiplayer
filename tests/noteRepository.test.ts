@@ -63,4 +63,18 @@ describe('IndexedDbNoteRepository', () => {
     await repo.add(note('a', 'hash-1', '2024-01-01T00:00:00.000Z'));
     await expect(repo.add(note('a', 'hash-1', '2024-01-01T00:00:00.000Z'))).rejects.toThrow();
   });
+
+  it('removes a note with its replies, and removing a missing note is harmless', async () => {
+    const repo = freshRepository();
+    await repo.add(note('a', 'hash-1', '2024-01-01T00:00:00.000Z'));
+    await repo.add(note('b', 'hash-1', '2024-01-02T00:00:00.000Z'));
+    await repo.addReply('a', { id: 'r', pseudonym: 'You', body: 'x', createdAt: 'now' });
+
+    await repo.remove('a');
+    await repo.remove('a');
+    await repo.remove('never-existed');
+
+    expect((await repo.listForBook('hash-1')).map((n) => n.id)).toEqual(['b']);
+    expect(await repo.countsByBook()).toEqual({ 'hash-1': 1 });
+  });
 });

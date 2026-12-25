@@ -9,6 +9,7 @@ interface BookRow {
   author: string | null;
   file_sha256: string;
   created_at: string;
+  note_count: number;
 }
 
 const toBookDto = (row: BookRow): BookDto => ({
@@ -17,12 +18,15 @@ const toBookDto = (row: BookRow): BookDto => ({
   ...(row.author ? { author: row.author } : {}),
   fileSha256: row.file_sha256,
   addedAt: row.created_at,
+  noteCount: row.note_count,
 });
 
 export async function listBooks(request: Request, env: Env, clock: Clock): Promise<Response> {
   const principal = await requireMember(request, env, clock);
   const { results } = await env.DB.prepare(
-    `SELECT id, title, author, file_sha256, created_at FROM book
+    `SELECT id, title, author, file_sha256, created_at,
+            (SELECT COUNT(*) FROM annotation a WHERE a.book_id = book.id AND a.deleted_at IS NULL)
+              AS note_count FROM book
       WHERE library_id = ?1 ORDER BY created_at, id`,
   )
     .bind(principal.libraryId)
@@ -54,7 +58,9 @@ export async function addBook(request: Request, env: Env, clock: Clock): Promise
     .run();
 
   const row = await env.DB.prepare(
-    `SELECT id, title, author, file_sha256, created_at FROM book
+    `SELECT id, title, author, file_sha256, created_at,
+            (SELECT COUNT(*) FROM annotation a WHERE a.book_id = book.id AND a.deleted_at IS NULL)
+              AS note_count FROM book
       WHERE library_id = ?1 AND file_sha256 = ?2`,
   )
     .bind(principal.libraryId, fileSha256)

@@ -1,7 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
+import { publishNotes } from '../annotations/publishNotes';
+import { mergeThreads, privateToThreads, sharedToThreads } from '../annotations/threads';
 import { useNotes } from '../annotations/useNotes';
+import { useSharedNotes, type SharedNotesApi } from '../annotations/useSharedNotes';
 import { MarginNotes } from '../components/MarginNotes';
+import type { NoteDestination } from '../components/NotePanels';
+import { SharedNotesPanel } from '../components/SharedNotesPanel';
 import { SelectionPanel } from '../components/SelectionPanel';
 import { TocList } from '../components/TocList';
 import { TypographyControls } from '../components/TypographyControls';
@@ -19,8 +25,9 @@ export interface ReaderViewProps {
   initialCfi: string | undefined;
   createReader: () => ReaderAdapter;
   noteRepository: NoteRepository;
-  /** The signed-in member's pseudonym, stamped on new notes. */
-  pseudonym: string;
+  api: SharedNotesApi;
+  /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
+  me: MeResponse;
   preferencesRepository: PreferencesRepository;
   header: ReactNode;
   notice: string | null;
@@ -34,14 +41,16 @@ export function ReaderView({
   initialCfi,
   createReader,
   noteRepository,
-  pseudonym,
+  api,
+  me,
   preferencesRepository,
   header,
   notice,
 }: ReaderViewProps) {
   const [preferences, setPreferences] = useState(initialPreferences);
   const reader = useReader(blob, preferences, createReader, initialCfi);
-  const notes = useNotes(book.fileSha256, noteRepository, pseudonym);
+  const notes = useNotes(book.fileSha256, noteRepository, me.member.pseudonym);
+  const shared = useSharedNotes(api, book.id);
   usePersistedReading(
     preferencesRepository,
     book.fileSha256,
@@ -51,10 +60,33 @@ export function ReaderView({
   );
 
   const { adapter } = reader;
-  const savedNotes = notes.notes;
+  const memberId = me.member.id;
+  const threads = useMemo(
+    () =>
+      mergeThreads(
+        sharedToThreads(shared.annotations, memberId),
+        privateToThreads(notes.notes, memberId),
+      ),
+    [shared.annotations, notes.notes, memberId],
+  );
   useEffect(() => {
-    adapter?.setHighlights(savedNotes.map(({ id, cfiRange }) => ({ id, cfiRange })));
-  }, [adapter, savedNotes, reader.status]);
+    adapter?.setHighlights(threads.map(({ id, cfiRange }) => ({ id, cfiRange })));
+  }, [adapter, threads, reader.status]);
+
+  async function addNote(
+    selection: Parameters<typeof notes.addNote>[0],
+    body: string,
+    destination: NoteDestination,
+  ): Promise<string> {
+    if (destination === 'group') return shared.addNote(selection, body);
+    return (await notes.addNote(selection, body)).id;
+  }
+
+  async function publishPrivateNotes() {
+    const outcome = await publishNotes(api, book.id, notes.notes, notes.removeNote);
+    await shared.refresh();
+    return outcome;
+  }
 
   const errorMessage = notice ?? reader.error ?? notes.loadError;
 
@@ -62,27 +94,37 @@ export function ReaderView({
     <div className="app-shell">
       {header}
 
-      <nav className="app-sidebar" aria-label="Chapters">
-        <h2 className="section-label">Chapters</h2>
-        {reader.status === 'ready' ? (
-          <TocList
-            entries={reader.toc}
-            currentHref={reader.location?.chapterHref}
-            onSelect={reader.goToHref}
-          />
-        ) : (
-          <p className="muted">Open an EPUB to see its chapters.</p>
-        )}
-        {reader.navigationError && (
-          <p role="alert" className="alert">
-            {reader.navigationError}
-          </p>
-        )}
+      <div className="app-sidebar">
+        <nav aria-label="Chapters">
+          <h2 className="section-label">Chapters</h2>
+          {reader.status === 'ready' ? (
+            <TocList
+              entries={reader.toc}
+              currentHref={reader.location?.chapterHref}
+              onSelect={reader.goToHref}
+            />
+          ) : (
+            <p className="muted">Open an EPUB to see its chapters.</p>
+          )}
+          {reader.navigationError && (
+            <p role="alert" className="alert">
+              {reader.navigationError}
+            </p>
+          )}
+        </nav>
+        <SharedNotesPanel
+          status={shared.status}
+          error={shared.error}
+          sharedCount={shared.annotations.length}
+          privateCount={notes.notes.length}
+          onRefresh={shared.refresh}
+          onPublish={publishPrivateNotes}
+        />
         <details className="debug" open>
           <summary className="section-label">Selection</summary>
           <SelectionPanel selection={reader.selection} />
         </details>
-      </nav>
+      </div>
 
       <main className="app-reader" aria-label="Reading surface">
         <TypographyControls preferences={preferences} onChange={setPreferences} />
@@ -99,10 +141,21 @@ export function ReaderView({
         <MarginNotes
           adapter={reader.adapter}
           hostRef={reader.containerRef}
-          notes={notes.notes}
+          threads={threads}
           selection={reader.selection}
-          onAddNote={notes.addNote}
-          onAddReply={notes.addReply}
+          writable={shared.writable}
+          isOwner={me.member.role === 'owner'}
+          onAddNote={addNote}
+          onReply={(thread, body) =>
+            thread.source === 'shared'
+              ? shared.addReply(thread.id, body)
+              : notes.addReply(thread.id, body)
+          }
+          onEdit={async (_thread, comment, body) => {
+            if (comment.version === null) throw new Error('Private notes cannot be edited.');
+            await shared.editComment(comment.id, comment.version, body);
+          }}
+          onDelete={(_thread, comment) => shared.removeComment(comment.id)}
         />
       </aside>
     </div>

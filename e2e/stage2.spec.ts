@@ -92,7 +92,7 @@ async function saveNote(page: Page, body: string) {
   await page.getByRole('button', { name: 'Add note' }).click();
   const dialog = page.getByRole('dialog', { name: 'New note' });
   await dialog.getByRole('textbox', { name: 'Your note' }).fill(body);
-  await dialog.getByRole('button', { name: 'Save note' }).click();
+  await dialog.getByRole('button', { name: 'Save privately' }).click();
   await expect(dialog).toHaveCount(0);
 }
 
@@ -261,9 +261,12 @@ test.describe('passage-aligned local marginalia', () => {
     // Notes follow the file hash: the same note is not shown for a different file.
     expect(fixtureSha256).toHaveLength(64);
 
-    // Notes stay local until Stage 5: only shelf metadata ever crosses the network.
+    // Private notes never cross the network: only shelf metadata and the (empty) shared-notes read do.
     expect(epubLeaks(requests)).toEqual([]);
-    expect(apiPaths(requests)).toEqual(['/api/books', '/api/me']);
+    expect(apiPaths(requests)).toEqual(['/api/books', '/api/books/:id/annotations', '/api/me']);
+    expect(requests.filter((r) => r.method !== 'GET').map((r) => new URL(r.url).pathname)).toEqual([
+      '/api/books',
+    ]);
     expect(errors).toEqual([]);
   });
 

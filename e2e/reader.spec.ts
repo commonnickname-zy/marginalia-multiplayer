@@ -33,7 +33,7 @@ test.describe('local EPUB reader', () => {
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
 
     expect(epubLeaks(requests)).toEqual([]);
-    expect(apiPaths(requests)).toEqual(['/api/books', '/api/me']);
+    expect(apiPaths(requests)).toEqual(['/api/books', '/api/books/:id/annotations', '/api/me']);
     const foreign = requests.filter((r) => !/^(http:\/\/localhost:5173\/|blob:|data:)/.test(r.url));
     expect(foreign).toEqual([]);
     expect(errors).toEqual([]);

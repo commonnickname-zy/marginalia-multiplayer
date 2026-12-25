@@ -225,3 +225,94 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+/* Shared notes: each writer keeps one colour (always paired with their name, never colour alone). */
+:root {
+  --author-0: #7a3e2b;
+  --author-1: #1b5fb4;
+  --author-2: #2e6b3e;
+  --author-3: #8a3f9a;
+  --author-4: #8f5200;
+  --author-5: #0e6b73;
+  --author-6: #b0305a;
+  --author-7: #4b4f9e;
+}
+
+[data-author-color='0'] {
+  --author: var(--author-0);
+}
+[data-author-color='1'] {
+  --author: var(--author-1);
+}
+[data-author-color='2'] {
+  --author: var(--author-2);
+}
+[data-author-color='3'] {
+  --author: var(--author-3);
+}
+[data-author-color='4'] {
+  --author: var(--author-4);
+}
+[data-author-color='5'] {
+  --author: var(--author-5);
+}
+[data-author-color='6'] {
+  --author: var(--author-6);
+}
+[data-author-color='7'] {
+  --author: var(--author-7);
+}
+
+.margin-preview {
+  border-left-color: var(--author, var(--color-accent));
+}
+
+.margin-preview[data-source='private'] {
+  border-left-style: dashed;
+}
+
+.margin-preview__author {
+  color: var(--author, var(--color-ink-muted));
+}
+
+.thread__comment {
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--author, var(--color-border));
+}
+
+.thread__meta strong {
+  color: var(--author, inherit);
+}
+
+.thread__comment--deleted .thread__body {
+  color: var(--color-ink-muted);
+  font-style: italic;
+}
+
+.thread__actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.thread__confirm p {
+  margin: var(--space-1) 0;
+}
+
+.panel__hint {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+}
+
+.shared-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+  font-size: 0.8125rem;
+}
+
+.shared-notes p {
+  margin: 0;
+}

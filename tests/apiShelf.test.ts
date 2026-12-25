@@ -10,11 +10,12 @@ import { fakeApi } from './fakeReader';
 let counter = 0;
 const freshCache = () => new IndexedDbShelfCache(`api-shelf-test-${++counter}`);
 
-const book = (id: string, fileSha256: string): ShelfBook => ({
+const book = (id: string, fileSha256: string): ShelfBook & { noteCount: number } => ({
   id,
   title: `Book ${id}`,
   fileSha256,
   addedAt: `2024-01-0${id}T00:00:00.000Z`,
+  noteCount: 0,
 });
 
 describe('ApiShelfRepository', () => {

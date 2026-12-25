@@ -1,4 +1,11 @@
 import { assertSameOrigin, errorResponse, HttpError, type Clock, type Env } from './http';
+import {
+  createAnnotation,
+  createComment,
+  deleteComment,
+  editComment,
+  listAnnotations,
+} from './routes/annotations';
 import { addBook, listBooks } from './routes/books';
 import { createInvitation, listMembers, revokeMember } from './routes/members';
 import { getLibrary, getMe, logout, redeemInvitation } from './routes/session';
@@ -6,7 +13,7 @@ import { getLibrary, getMe, logout, redeemInvitation } from './routes/session';
 type Handler = (request: Request, env: Env, clock: Clock, params: string[]) => Promise<Response>;
 
 interface Route {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   pattern: RegExp;
   handler: Handler;
 }
@@ -20,6 +27,31 @@ const routes: Route[] = [
   { method: 'GET', pattern: /^\/api\/library$/, handler: getLibrary },
   { method: 'GET', pattern: /^\/api\/books$/, handler: listBooks },
   { method: 'POST', pattern: /^\/api\/books$/, handler: addBook },
+  {
+    method: 'GET',
+    pattern: new RegExp(`^/api/books/${UUID}/annotations$`),
+    handler: (request, env, clock, [id]) => listAnnotations(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/books/${UUID}/annotations$`),
+    handler: (request, env, clock, [id]) => createAnnotation(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/annotations/${UUID}/comments$`),
+    handler: (request, env, clock, [id]) => createComment(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'PATCH',
+    pattern: new RegExp(`^/api/comments/${UUID}$`),
+    handler: (request, env, clock, [id]) => editComment(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'DELETE',
+    pattern: new RegExp(`^/api/comments/${UUID}$`),
+    handler: (request, env, clock, [id]) => deleteComment(request, env, clock, id ?? ''),
+  },
   { method: 'POST', pattern: /^\/api\/invitations$/, handler: createInvitation },
   { method: 'GET', pattern: /^\/api\/members$/, handler: listMembers },
   {

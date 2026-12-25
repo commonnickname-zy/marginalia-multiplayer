@@ -131,7 +131,8 @@ export function App({
         localBooks={services.localBooks}
         preferencesRepository={services.preferences}
         noteRepository={notes}
-        pseudonym={me.member.pseudonym}
+        api={api}
+        me={me}
         createReader={createReader}
         onImportCopy={shelf.importCopy}
         header={header}

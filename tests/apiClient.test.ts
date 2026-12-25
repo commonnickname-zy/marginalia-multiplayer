@@ -94,4 +94,38 @@ describe('API client', () => {
     expect(fetchStub.mock.calls[0]![1]?.body).toBe('{}');
     expect(fetchStub.mock.calls[1]![1]?.body).toBe('{"expiresInDays":3}');
   });
+
+  it('reads annotations from the book path and unwraps the list', async () => {
+    const { api, fetchStub } = clientWith(() => reply(200, { annotations: [{ id: 'a' }] }));
+    await expect(api.listAnnotations('b/1')).resolves.toEqual([{ id: 'a' }]);
+    expect(fetchStub.mock.calls[0]![0]).toBe('/api/books/b%2F1/annotations');
+    expect(fetchStub.mock.calls[0]![1]).toMatchObject({ method: 'GET' });
+  });
+
+  it('writes notes and comments with the right method, path and body', async () => {
+    const { api, fetchStub } = clientWith(() => reply(200, { comment: {}, created: true }));
+    const note = { id: 'n', commentId: 'c', cfiRange: 'cfi', quote: 'q', body: 'b' };
+    await api.createAnnotation('book', note);
+    await api.addComment('a/1', { id: 'c2', body: 'reply' });
+    await api.editComment('c?1', { body: 'edited', version: 2 });
+    await api.deleteComment('c?1');
+
+    const calls = fetchStub.mock.calls.map(([url, init]) => [url, init?.method, init?.body]);
+    expect(calls).toEqual([
+      ['/api/books/book/annotations', 'POST', JSON.stringify(note)],
+      ['/api/annotations/a%2F1/comments', 'POST', '{"id":"c2","body":"reply"}'],
+      ['/api/comments/c%3F1', 'PATCH', '{"body":"edited","version":2}'],
+      ['/api/comments/c%3F1', 'DELETE', undefined],
+    ]);
+  });
+
+  it('surfaces an edit conflict as a conflict error', async () => {
+    const { api } = clientWith(() =>
+      reply(409, { error: { code: 'conflict', message: 'This comment changed.' } }),
+    );
+    await expect(api.editComment('c', { body: 'x', version: 1 })).rejects.toMatchObject({
+      status: 409,
+      code: 'conflict',
+    });
+  });
 });

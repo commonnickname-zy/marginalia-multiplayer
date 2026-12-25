@@ -77,7 +77,7 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
         listing.books.map((book) => ({
           book,
           onDevice: held.has(book.fileSha256),
-          noteCount: counts[book.fileSha256] ?? 0,
+          noteCount: (book.noteCount ?? 0) + (counts[book.fileSha256] ?? 0),
         })),
       );
       setOffline(listing.offline);

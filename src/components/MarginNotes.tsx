@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { layoutPreviews } from '../annotations/layout';
+import {
+  authorColor,
+  leadComment,
+  replyCount,
+  type NoteThread,
+  type ThreadComment,
+} from '../annotations/threads';
 import { useMarginAnchors } from '../annotations/useMarginAnchors';
-import type { LocalNote } from '../domain/types';
 import type { ReaderAdapter, ReaderSelection } from '../reader/ReaderAdapter';
 import { FloatingPanel } from './FloatingPanel';
-import { NoteComposer, StackPanel, ThreadPanel } from './NotePanels';
+import { NoteComposer, StackPanel, ThreadPanel, type NoteDestination } from './NotePanels';
 
 export const PREVIEW_HEIGHT = 68;
 const ACTION_HEIGHT = 36;
@@ -16,39 +22,54 @@ const CONNECTOR_X = 14;
 
 type Panel =
   | { kind: 'compose'; selection: ReaderSelection }
-  | { kind: 'thread'; noteId: string }
-  | { kind: 'stack'; noteIds: string[] };
+  | { kind: 'thread'; threadId: string }
+  | { kind: 'stack'; threadIds: string[] };
 
 export interface MarginNotesProps {
   adapter: ReaderAdapter | null;
   /** The reading surface; previews are aligned to passages inside it. */
   hostRef: RefObject<HTMLElement | null>;
-  notes: LocalNote[];
+  threads: NoteThread[];
   selection: ReaderSelection | null;
-  onAddNote: (selection: ReaderSelection, body: string) => Promise<LocalNote>;
-  onAddReply: (noteId: string, body: string) => Promise<void>;
+  /** False while the server cannot be reached: shared threads are then read-only. */
+  writable: boolean;
+  /** The library owner may remove anyone's shared comment. */
+  isOwner: boolean;
+  /** Resolves to the id of the new thread. */
+  onAddNote: (
+    selection: ReaderSelection,
+    body: string,
+    destination: NoteDestination,
+  ) => Promise<string>;
+  onReply: (thread: NoteThread, body: string) => Promise<void>;
+  onEdit: (thread: NoteThread, comment: ThreadComment, body: string) => Promise<void>;
+  onDelete: (thread: NoteThread, comment: ThreadComment) => Promise<void>;
 }
 
 export function MarginNotes({
   adapter,
   hostRef,
-  notes,
+  threads,
   selection,
+  writable,
+  isOwner,
   onAddNote,
-  onAddReply,
+  onReply,
+  onEdit,
+  onDelete,
 }: MarginNotesProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelTop, setPanelTop] = useState(0);
-  const [focusNoteId, setFocusNoteId] = useState<string | null>(null);
+  const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
 
   const requests = useMemo(
     () => [
-      ...notes.map((note) => ({ id: note.id, cfiRange: note.cfiRange })),
+      ...threads.map((thread) => ({ id: thread.id, cfiRange: thread.cfiRange })),
       ...(selection ? [{ id: SELECTION_ID, cfiRange: selection.cfiRange }] : []),
     ],
-    [notes, selection],
+    [threads, selection],
   );
   const { anchors, unresolved, minY, maxY } = useMarginAnchors(
     adapter,
@@ -56,7 +77,10 @@ export function MarginNotes({
     layerRef,
     requests,
   );
-  const noteById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
+  const threadById = useMemo(
+    () => new Map(threads.map((thread) => [thread.id, thread])),
+    [threads],
+  );
   const unplacedCount = unresolved.filter((id) => id !== SELECTION_ID).length;
 
   const layout = useMemo(
@@ -75,13 +99,24 @@ export function MarginNotes({
 
   // After saving, move focus to the new preview as soon as it has been placed.
   useEffect(() => {
-    if (!focusNoteId) return;
-    const target = layerRef.current?.querySelector<HTMLElement>(`[data-note-id="${focusNoteId}"]`);
+    if (!focusThreadId) return;
+    const target = layerRef.current?.querySelector<HTMLElement>(
+      `[data-note-id="${focusThreadId}"]`,
+    );
     if (target) {
       target.focus();
-      setFocusNoteId(null);
+      setFocusThreadId(null);
     }
-  }, [focusNoteId, layout]);
+  }, [focusThreadId, layout]);
+
+  // A thread can vanish while it is open (someone deleted the last comment): close its panel.
+  const openThreadMissing = panel?.kind === 'thread' && !threadById.has(panel.threadId);
+  useEffect(() => {
+    if (openThreadMissing) {
+      openerRef.current = null;
+      setPanel(null);
+    }
+  }, [openThreadMissing]);
 
   function open(next: Panel, opener: HTMLElement) {
     openerRef.current = opener;
@@ -97,7 +132,7 @@ export function MarginNotes({
   }
 
   const layerRect = panel ? layerRef.current?.getBoundingClientRect() : undefined;
-  const openNote = panel?.kind === 'thread' ? noteById.get(panel.noteId) : undefined;
+  const openThread = panel?.kind === 'thread' ? threadById.get(panel.threadId) : undefined;
 
   return (
     <div ref={layerRef} className="margin-layer">
@@ -138,28 +173,34 @@ export function MarginNotes({
             </button>
           ) : null;
         }
-        const note = noteById.get(item.id);
-        if (!note) return null;
-        const isOpen = panel?.kind === 'thread' && panel.noteId === note.id;
+        const thread = threadById.get(item.id);
+        const lead = thread ? leadComment(thread) : undefined;
+        if (!thread || !lead) return null;
+        const isOpen = panel?.kind === 'thread' && panel.threadId === thread.id;
+        const replies = replyCount(thread);
+        const meta = [
+          thread.source === 'private' ? 'Private' : null,
+          replies === 0 ? null : replies === 1 ? '1 reply' : `${replies} replies`,
+        ].filter(Boolean);
         return (
           <button
             key={item.id}
             type="button"
             className="margin-preview"
-            data-note-id={note.id}
+            data-note-id={thread.id}
+            data-source={thread.source}
+            data-author-color={authorColor(lead.authorKey)}
             data-displaced={item.displaced}
             style={style}
             aria-haspopup="dialog"
             aria-expanded={isOpen}
-            onClick={(event) => open({ kind: 'thread', noteId: note.id }, event.currentTarget)}
+            onClick={(event) => open({ kind: 'thread', threadId: thread.id }, event.currentTarget)}
           >
-            <span className="margin-preview__author">{note.pseudonym}</span>
-            <span className="margin-preview__body">{note.body}</span>
-            {note.replies.length > 0 && (
-              <span className="margin-preview__meta">
-                {note.replies.length === 1 ? '1 reply' : `${note.replies.length} replies`}
-              </span>
-            )}
+            <span className="margin-preview__author">{lead.pseudonym}</span>
+            <span className="margin-preview__body">
+              {lead.deleted ? 'This comment was deleted.' : lead.body}
+            </span>
+            {meta.length > 0 && <span className="margin-preview__meta">{meta.join(' · ')}</span>}
           </button>
         );
       })}
@@ -171,7 +212,7 @@ export function MarginNotes({
           style={{ top: layout.stackY, height: STACK_HEIGHT }}
           aria-haspopup="dialog"
           onClick={(event) =>
-            open({ kind: 'stack', noteIds: layout.overflow }, event.currentTarget)
+            open({ kind: 'stack', threadIds: layout.overflow }, event.currentTarget)
           }
         >
           {layout.overflow.length} more notes here
@@ -196,28 +237,33 @@ export function MarginNotes({
           {panel.kind === 'compose' && (
             <NoteComposer
               selection={panel.selection}
+              writable={writable}
               onClose={close}
-              onSave={async (body) => {
-                const note = await onAddNote(panel.selection, body);
+              onSave={async (body, destination) => {
+                const threadId = await onAddNote(panel.selection, body, destination);
                 adapter?.clearSelection();
-                setFocusNoteId(note.id);
+                setFocusThreadId(threadId);
                 openerRef.current = null;
                 setPanel(null);
               }}
             />
           )}
-          {panel.kind === 'thread' && openNote && (
+          {panel.kind === 'thread' && openThread && (
             <ThreadPanel
-              note={openNote}
+              thread={openThread}
+              writable={writable}
+              isOwner={isOwner}
               onClose={close}
-              onReply={(body) => onAddReply(openNote.id, body)}
+              onReply={(body) => onReply(openThread, body)}
+              onEdit={(comment, body) => onEdit(openThread, comment, body)}
+              onDelete={(comment) => onDelete(openThread, comment)}
             />
           )}
           {panel.kind === 'stack' && (
             <StackPanel
-              notes={panel.noteIds.flatMap((id) => noteById.get(id) ?? [])}
+              threads={panel.threadIds.flatMap((id) => threadById.get(id) ?? [])}
               onClose={close}
-              onChoose={(noteId) => setPanel({ kind: 'thread', noteId })}
+              onChoose={(threadId) => setPanel({ kind: 'thread', threadId })}
             />
           )}
         </FloatingPanel>

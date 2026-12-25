@@ -2,12 +2,35 @@
 
 A private, desktop-first EPUB reading room for a small group of friends. Each reader supplies their own copy of an EPUB, which never leaves their browser; the group shares only margin notes. See [DESIGN.md](DESIGN.md) for the product and architecture specification and the staged roadmap.
 
-**Current status: Stage 4 (invitation-only access and a shared shelf).** The app now lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, and opaque revocable sessions; the shelf is shared by everyone in the library. Annotations are still stored only in this browser (they become shared in Stage 5).
+**Current status: Stage 5 (shared annotation threads).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and now the group's notes and replies.
 
-Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this browser's IndexedDB, opened, and its metadata (title, author, hash) is added to the shared shelf. Read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread where you can add local replies. Notes, text size/width and your reading position are stored per book in this browser, keyed by the file's SHA-256.
+Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this browser's IndexedDB, opened, and its metadata (title, author, hash) is added to the shared shelf. Read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread. Text size/width and your reading position are stored per book in this browser, keyed by the file's SHA-256.
 
-**EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256) and members. If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the server is unreachable the shelf is shown as last seen on this device and books you hold still open. Notes written before accounts existed keep the placeholder author "You".
+**EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256), members, and the notes and replies people deliberately post to the group (including the quoted passage). If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the server is unreachable the shelf is shown as last seen on this device and books you hold still open.
 Highlights use the CSS Custom Highlight API (Chromium, Safari 17.2+, Firefox 140+). Where it is missing, notes and previews still work but passages are not tinted.
+
+### Shared notes
+
+- A new note has two buttons. **Post to group** shares the quoted passage and your text with everyone in the library. **Save privately** keeps it on this device only, as before (private previews are marked "Private").
+- Group notes are threads: anyone can reply. You can edit your own comments (shown as "(edited)"; a stale edit is refused with a conflict message instead of overwriting). You can delete your own comments, and the library owner can remove anyone's. A deleted comment leaves a "This comment was deleted." placeholder when replies remain, and its text is erased on the server; deleting the last comment removes the thread.
+- Each writer has a stable colour (a hash of their member id, eight slots) on the preview and in the thread. Pseudonyms, quotes and comments are rendered as plain text.
+- **Publish**: when a book has private notes, the sidebar offers "Publish N private notes…". After confirmation they are sent with their replies, then removed from this device. Each note keeps its id, so repeating an interrupted publish does not duplicate anything.
+- Shared notes are read fresh from the server when a book opens, when the window regains focus, via **Refresh**, and after every write. There is no live push. Shared notes are held in memory only, never cached on the device; when the server cannot be reached the notes already on screen stay visible but become read-only (no post, reply, edit or delete) until the next successful refresh, while private notes keep working.
+- Passages are anchored by EPUB CFI range with the quote for context. Previews are placed from the currently rendered range, so a note whose passage cannot be found is reported rather than shown in the wrong place.
+
+#### Notes API
+
+All routes need a session in the same library; others get 404 or 401, and writes need a same-origin JSON request.
+
+| Route                                | Purpose                                                                                             |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `GET /api/books/:id/annotations`     | Threads with their comments (deleted ones as empty tombstones).                                     |
+| `POST /api/books/:id/annotations`    | Create a thread with its first comment, atomically. Client-supplied UUIDs make a repeat idempotent. |
+| `POST /api/annotations/:id/comments` | Reply.                                                                                              |
+| `PATCH /api/comments/:id`            | Edit own comment; needs the current `version` (409 `conflict` otherwise).                           |
+| `DELETE /api/comments/:id`           | Delete own comment, or any as owner.                                                                |
+
+The author is always taken from the session. Limits: 4000 characters per comment, 2000 per quote.
 
 ## Requirements
 
@@ -37,12 +60,12 @@ npm run fixtures:build  # regenerate the synthetic EPUBs in e2e/fixtures/
 
 Everything below runs on your machine; `wrangler` simulates D1 and the Worker locally.
 
-`sh
+```sh
 npm run db:migrate     # once, and after pulling new migrations
 npm run db:bootstrap   # prints  http://localhost:5173/join#invite=<token>  (valid 24 h, one use)
 npm run dev:api        # terminal 1: the API on :8787
 npm run dev            # terminal 2: the app on :5173
-`
+```
 
 Open the printed link, choose a pseudonym, and you are the owner. Use **Members** to create more one-use invitation links (7 days by default) and to revoke members. Local state lives in `.wrangler/` (gitignored); delete it to start over. Re-running `db:bootstrap` issues a fresh owner link, which is the recovery path if the owner loses their session.
 
@@ -63,11 +86,11 @@ Only to deploy (Stage 6): `wrangler d1 create`, setting `database_id` in `wrangl
 - `src/app`, `src/components`, `src/styles`: app shell, `OpenBook` (verifies the stored copy before opening) and `ReaderView` (chapter list, typography, margin notes), the shelf (`Shelf`, `BookDetail`, `ImportCopy`), design tokens.
 - `src/library`: the shelf (`ApiShelfRepository` over the API, with an IndexedDB cache), local-book and preferences repositories, `useLibrary` (add/import/remove-copy), and `usePersistedReading`.
 - `src/api`: the typed API client. `src/app/Root`, `JoinPage`: the invitation/auth gate.
-- `worker/`: the Cloudflare Worker (`routes/`: session, books, members; `auth`, `tokens`, `http`). `shared/api.ts`: DTOs and validators used by both sides. `migrations/`: D1 SQL migrations.
+- `worker/`: the Cloudflare Worker (`routes/`: session, books, members, annotations; `auth`, `tokens`, `http`). `shared/api.ts`: DTOs and validators used by both sides. `migrations/`: D1 SQL migrations.
 - `src/domain`: shared types (Book, Annotation, Comment, local-only types).
 - `src/books`: client-side SHA-256 of the EPUB file.
 - `src/reader`: the `ReaderAdapter` interface (selection, highlights, anchor measurement, layout events), its EPUB.js implementation (scripted content disabled), the `useReader` hook, and selection/TOC/CFI helpers.
-- `src/annotations`: local note repository (IndexedDB), `useNotes`, `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
+- `src/annotations`: local note repository (IndexedDB), `useNotes` (private), `useSharedNotes` (the group's threads, read-only when offline), `publishNotes`, `threads` (the view model that merges both), `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
 - `src/storage`: IndexedDB schema and migrations (v2: `notes`, `shelf`, `books`, `preferences`).
 - `tests/`: Vitest tests (`tests/worker` runs the Worker against a real in-memory D1 via Miniflare). `e2e/`: Playwright tests and fixtures; `e2e/backend.mjs` seeds a throwaway D1 so each test gets its own library.
 - `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `dev-api.mjs`, `bootstrap-owner.mjs`.

@@ -31,6 +31,8 @@ export interface BookDto {
   author?: string;
   fileSha256: string;
   addedAt: string;
+  /** Shared notes on this book (threads that still have a live comment). */
+  noteCount: number;
 }
 
 export interface BooksResponse {
@@ -71,6 +73,77 @@ export interface MembersResponse {
   members: MemberOverview[];
 }
 
+/** One note or reply. A deleted comment keeps its place in the thread but has no text. */
+export interface CommentDto {
+  id: string;
+  authorId: string;
+  pseudonym: string;
+  /** Plain text only; never render as HTML. Empty when `deleted`. */
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Bumped by every edit; an edit must quote the version it started from. */
+  version: number;
+  deleted: boolean;
+}
+
+/** A passage-anchored thread. `comments[0]` is the root note, replies follow in order. */
+export interface AnnotationDto {
+  id: string;
+  bookId: string;
+  authorId: string;
+  cfiRange: string;
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  createdAt: string;
+  comments: CommentDto[];
+}
+
+export interface AnnotationsResponse {
+  annotations: AnnotationDto[];
+}
+
+/** The ids are chosen by the client, so a retried request is recognised rather than duplicated. */
+export interface CreateAnnotationRequest {
+  id: string;
+  commentId: string;
+  cfiRange: string;
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  body: string;
+}
+
+export interface CreateAnnotationResponse {
+  annotation: AnnotationDto;
+  /** False when this annotation id had already been saved by the same member. */
+  created: boolean;
+}
+
+export interface CreateCommentRequest {
+  id: string;
+  body: string;
+}
+
+export interface CommentResponse {
+  comment: CommentDto;
+  /** False when this comment id had already been saved by the same member. */
+  created: boolean;
+}
+
+export interface EditCommentRequest {
+  body: string;
+  /** The `version` the edit started from. */
+  version: number;
+}
+
+export interface DeleteCommentResponse {
+  comment: CommentDto;
+  /** True when that was the last live comment, so the whole thread is gone. */
+  annotationRemoved: boolean;
+}
+
 export type ApiErrorCode =
   | 'unauthenticated'
   | 'forbidden'
@@ -79,6 +152,7 @@ export type ApiErrorCode =
   | 'invalid_request'
   | 'invalid_invitation'
   | 'pseudonym_taken'
+  | 'conflict'
   | 'payload_too_large'
   | 'unsupported_media_type'
   | 'bad_origin'
@@ -93,6 +167,10 @@ export const LIMITS = {
   pseudonymMax: 32,
   titleMax: 200,
   authorMax: 200,
+  noteBodyMax: 4000,
+  quoteMax: 2000,
+  contextMax: 200,
+  cfiMax: 1000,
   invitationDaysMax: 30,
   invitationDaysDefault: 7,
 } as const;
@@ -177,3 +255,97 @@ export function parseCreateInvitationRequest(body: unknown): Parsed<{ expiresInD
   }
   return { ok: true, value: { expiresInDays: days } };
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const CFI_PATTERN = /^epubcfi\([^\s\p{C}]+\)$/u;
+
+function parseId(value: unknown, name: string): Parsed<string> {
+  const id = typeof value === 'string' ? value.toLowerCase() : '';
+  return UUID_PATTERN.test(id) ? { ok: true, value: id } : fail(`${name} must be a UUID.`);
+}
+
+/** Note text keeps its line breaks, but control and bidirectional-override characters are refused. */
+function parseNoteBody(value: unknown): Parsed<string> {
+  if (typeof value !== 'string') return fail('The note must be plain text.');
+  const text = value.normalize('NFC').replace(/\r\n?/g, '\n').trim();
+  if (text.length === 0) return fail('Write something first.');
+  if (/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(text.replace(/[\n\t]/g, ''))) {
+    return fail('The note must be plain text.');
+  }
+  if (length(text) > LIMITS.noteBodyMax) {
+    return fail(`Keep it under ${LIMITS.noteBodyMax} characters.`);
+  }
+  return { ok: true, value: text };
+}
+
+function parseContext(value: unknown, name: string): Parsed<string | undefined> {
+  if (value === undefined || value === null || value === '') return { ok: true, value: undefined };
+  const text = cleanText(value);
+  if (text === null || length(text) > LIMITS.contextMax) {
+    return fail(`${name} must be at most ${LIMITS.contextMax} characters of plain text.`);
+  }
+  return { ok: true, value: text || undefined };
+}
+
+export function parseCreateAnnotationRequest(body: unknown): Parsed<CreateAnnotationRequest> {
+  if (!isRecord(body)) return fail('Expected a JSON object.');
+  const id = parseId(body['id'], 'id');
+  if (!id.ok) return id;
+  const commentId = parseId(body['commentId'], 'commentId');
+  if (!commentId.ok) return commentId;
+
+  const cfiRange = body['cfiRange'];
+  if (
+    typeof cfiRange !== 'string' ||
+    cfiRange.length > LIMITS.cfiMax ||
+    !CFI_PATTERN.test(cfiRange)
+  ) {
+    return fail('cfiRange must be an EPUB CFI range.');
+  }
+  const quote = cleanText(body['quote']);
+  if (quote === null || quote.length === 0 || length(quote) > LIMITS.quoteMax) {
+    return fail(`The quoted passage must be 1 to ${LIMITS.quoteMax} characters of plain text.`);
+  }
+  const prefix = parseContext(body['prefix'], 'prefix');
+  if (!prefix.ok) return prefix;
+  const suffix = parseContext(body['suffix'], 'suffix');
+  if (!suffix.ok) return suffix;
+  const text = parseNoteBody(body['body']);
+  if (!text.ok) return text;
+
+  return {
+    ok: true,
+    value: {
+      id: id.value,
+      commentId: commentId.value,
+      cfiRange,
+      quote,
+      ...(prefix.value ? { prefix: prefix.value } : {}),
+      ...(suffix.value ? { suffix: suffix.value } : {}),
+      body: text.value,
+    },
+  };
+}
+
+export function parseCreateCommentRequest(body: unknown): Parsed<CreateCommentRequest> {
+  if (!isRecord(body)) return fail('Expected a JSON object.');
+  const id = parseId(body['id'], 'id');
+  if (!id.ok) return id;
+  const text = parseNoteBody(body['body']);
+  if (!text.ok) return text;
+  return { ok: true, value: { id: id.value, body: text.value } };
+}
+
+export function parseEditCommentRequest(body: unknown): Parsed<EditCommentRequest> {
+  if (!isRecord(body)) return fail('Expected a JSON object.');
+  const version = body['version'];
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    return fail('version must be a positive whole number.');
+  }
+  const text = parseNoteBody(body['body']);
+  if (!text.ok) return text;
+  return { ok: true, value: { body: text.value, version } };
+}
+
+/** Path parameters are matched with a loose pattern in the router; this is the strict check. */
+export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);

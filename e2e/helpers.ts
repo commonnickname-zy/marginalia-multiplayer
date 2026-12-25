@@ -41,28 +41,45 @@ export function watchRequests(page: Page): SeenRequest[] {
   return seen;
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/** The JSON writes the app may make: book metadata, and notes or comments (text, never files). */
+const allowedWrite = (method: string, pathname: string): number => {
+  const path = pathname.replace(UUID, ':id');
+  if (method === 'POST' && path === '/api/books') return 1024;
+  if (method === 'POST' && path === '/api/books/:id/annotations') return 16384;
+  if (method === 'POST' && path === '/api/annotations/:id/comments') return 8192;
+  if (method === 'PATCH' && path === '/api/comments/:id') return 8192;
+  return 0;
+};
+
 /**
- * Requests that could carry or fetch EPUB bytes. The only body the app may send is the small JSON
- * book metadata (title, author, hash) to the library API.
+ * Requests that could carry or fetch EPUB bytes. The only bodies the app may send are small JSON
+ * documents: book metadata, and note or comment text. Nothing else is written.
  */
 export function epubLeaks(seen: SeenRequest[]): SeenRequest[] {
   return seen.filter((request) => {
-    if (/\.epub/i.test(new URL(request.url).pathname)) return true;
-    if (request.method === 'GET') return false;
     const { pathname } = new URL(request.url);
-    const isMetadata =
-      request.method === 'POST' &&
-      pathname === '/api/books' &&
+    if (/\.epub/i.test(pathname)) return true;
+    if (request.method === 'GET' || request.method === 'DELETE') return false;
+    const limit = allowedWrite(request.method, pathname);
+    return !(
+      limit > 0 &&
       request.contentType.startsWith('application/json') &&
-      request.bytes <= 1024;
-    return !isMetadata;
+      request.bytes <= limit
+    );
   });
 }
 
-/** Distinct `/api` paths requested; a reader that is only reading should touch just these. */
+/** Distinct `/api` paths requested, with ids replaced by `:id`. */
 export const apiPaths = (seen: SeenRequest[]): string[] =>
   [
-    ...new Set(seen.map((r) => new URL(r.url).pathname).filter((p) => p.startsWith('/api/'))),
+    ...new Set(
+      seen
+        .map((r) => new URL(r.url).pathname)
+        .filter((p) => p.startsWith('/api/'))
+        .map((p) => p.replace(UUID, ':id')),
+    ),
   ].sort();
 
 /** Reads rendered EPUB iframes from the outer document (iframes are same-origin, scripts-disabled). */

@@ -12,11 +12,14 @@ export interface UseNotes {
   /** Rejects (without losing the draft) if the note could not be saved. */
   addNote: (selection: ReaderSelection, body: string) => Promise<LocalNote>;
   addReply: (noteId: string, body: string) => Promise<void>;
+  /** Removes a note from this device (after it has been published). */
+  removeNote: (noteId: string) => Promise<void>;
 }
 
 const nowIso = () => new Date().toISOString();
 
-function cleanBody(body: string): string {
+/** Trims and checks note text; throws a message fit to show the writer. */
+export function cleanBody(body: string): string {
   const trimmed = body.trim();
   if (!trimmed) throw new Error('Write something first.');
   if (trimmed.length > MAX_NOTE_LENGTH) {
@@ -27,7 +30,7 @@ function cleanBody(body: string): string {
 
 /**
  * Local notes for the EPUB with this hash; they follow the file hash, not the file name. New notes
- * are stamped with the signed-in member's pseudonym (still stored only on this device until Stage 5).
+ * are stamped with the signed-in member's pseudonym and stay on this device until published.
  */
 export function useNotes(
   fileSha256: string | null,
@@ -90,5 +93,13 @@ export function useNotes(
     [repository, pseudonym],
   );
 
-  return { notes, loadError, addNote, addReply };
+  const removeNote = useCallback(
+    async (noteId: string) => {
+      await repository.remove(noteId);
+      setNotes((current) => current.filter((n) => n.id !== noteId));
+    },
+    [repository],
+  );
+
+  return { notes, loadError, addNote, addReply, removeNote };
 }

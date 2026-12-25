@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
+import type { SharedNotesApi } from '../annotations/useSharedNotes';
 import { sha256Hex } from '../books/hash';
 import { ImportCopy } from '../components/ImportCopy';
 import { SingleColumnShell } from '../components/AppHeader';
@@ -28,7 +30,9 @@ export interface OpenBookProps {
   localBooks: LocalBookRepository;
   preferencesRepository: PreferencesRepository;
   noteRepository: NoteRepository;
-  pseudonym: string;
+  api: SharedNotesApi;
+  /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
+  me: MeResponse;
   createReader: () => ReaderAdapter;
   onImportCopy: (book: ShelfBook, file: File) => Promise<ImportResult>;
   header: ReactNode;
@@ -44,7 +48,8 @@ export function OpenBook({
   localBooks,
   preferencesRepository,
   noteRepository,
-  pseudonym,
+  api,
+  me,
   createReader,
   onImportCopy,
   header,
@@ -93,7 +98,8 @@ export function OpenBook({
         initialCfi={gate.startCfi}
         createReader={createReader}
         noteRepository={noteRepository}
-        pseudonym={pseudonym}
+        api={api}
+        me={me}
         preferencesRepository={preferencesRepository}
         header={header}
         notice={notice}

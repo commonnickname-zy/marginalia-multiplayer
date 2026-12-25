@@ -47,17 +47,19 @@ export function errorResponse(error: HttpError): Response {
 }
 
 const MAX_BODY_BYTES = 4096;
+/** For notes: up to 4000 characters of body plus a quote, at up to four bytes per character. */
+export const NOTE_BODY_BYTES = 65536;
 
 /** Reads a small JSON body. Bodies must be declared as JSON, which a cross-site form cannot send. */
-export async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
   const type = (request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase();
   if (type !== 'application/json') {
     throw new HttpError(415, 'unsupported_media_type', 'Send application/json.');
   }
   const declared = Number(request.headers.get('Content-Length') ?? 0);
-  if (declared > MAX_BODY_BYTES) throw tooLarge();
+  if (declared > maxBytes) throw tooLarge();
   const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) throw tooLarge();
+  if (new TextEncoder().encode(text).length > maxBytes) throw tooLarge();
   try {
     return JSON.parse(text) as unknown;
   } catch {

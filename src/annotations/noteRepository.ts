@@ -8,6 +8,8 @@ export interface NoteRepository {
   add(note: LocalNote): Promise<void>;
   /** Appends a reply and returns the updated note; rejects if the note no longer exists. */
   addReply(noteId: string, reply: LocalReply): Promise<LocalNote>;
+  /** Deletes a note and its replies from this device; a missing note is not an error. */
+  remove(noteId: string): Promise<void>;
 }
 
 export class IndexedDbNoteRepository implements NoteRepository {
@@ -38,6 +40,11 @@ export class IndexedDbNoteRepository implements NoteRepository {
       counts[fileSha256] = (counts[fileSha256] ?? 0) + 1;
     }
     return counts;
+  }
+
+  async remove(noteId: string): Promise<void> {
+    const db = await this.open();
+    await db.delete('notes', noteId);
   }
 
   async addReply(noteId: string, reply: LocalReply): Promise<LocalNote> {

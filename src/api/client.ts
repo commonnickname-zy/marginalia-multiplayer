@@ -2,10 +2,18 @@ import type {
   AddBookRequest,
   AddBookResponse,
   ApiErrorBody,
+  AnnotationDto,
+  AnnotationsResponse,
   ApiErrorCode,
   BookDto,
   BooksResponse,
+  CommentResponse,
+  CreateAnnotationRequest,
+  CreateAnnotationResponse,
+  CreateCommentRequest,
   CreateInvitationResponse,
+  DeleteCommentResponse,
+  EditCommentRequest,
   MemberOverview,
   MembersResponse,
   MeResponse,
@@ -38,7 +46,17 @@ export interface ApiClient {
   createInvitation(expiresInDays?: number): Promise<CreateInvitationResponse['invitation']>;
   listMembers(): Promise<MemberOverview[]>;
   revokeMember(memberId: string): Promise<void>;
+  listAnnotations(bookId: string): Promise<AnnotationDto[]>;
+  createAnnotation(
+    bookId: string,
+    note: CreateAnnotationRequest,
+  ): Promise<CreateAnnotationResponse>;
+  addComment(annotationId: string, comment: CreateCommentRequest): Promise<CommentResponse>;
+  editComment(commentId: string, edit: EditCommentRequest): Promise<CommentResponse>;
+  deleteComment(commentId: string): Promise<DeleteCommentResponse>;
 }
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 type Fetch = typeof fetch;
 
@@ -50,7 +68,7 @@ export interface ApiClientOptions {
 
 async function request<T>(
   options: ApiClientOptions,
-  method: 'GET' | 'POST',
+  method: Method,
   path: string,
   body?: unknown,
 ): Promise<T> {
@@ -100,7 +118,7 @@ async function request<T>(
 }
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
-  const call = <T>(method: 'GET' | 'POST', path: string, body?: unknown) =>
+  const call = <T>(method: Method, path: string, body?: unknown) =>
     request<T>(options, method, path, body);
   return {
     me: () => call<MeResponse>('GET', '/api/me'),
@@ -120,5 +138,28 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listMembers: async () => (await call<MembersResponse>('GET', '/api/members')).members,
     revokeMember: (memberId) =>
       call<void>('POST', `/api/members/${encodeURIComponent(memberId)}/revoke`),
+    listAnnotations: async (bookId) =>
+      (
+        await call<AnnotationsResponse>(
+          'GET',
+          `/api/books/${encodeURIComponent(bookId)}/annotations`,
+        )
+      ).annotations,
+    createAnnotation: (bookId, note) =>
+      call<CreateAnnotationResponse>(
+        'POST',
+        `/api/books/${encodeURIComponent(bookId)}/annotations`,
+        note,
+      ),
+    addComment: (annotationId, comment) =>
+      call<CommentResponse>(
+        'POST',
+        `/api/annotations/${encodeURIComponent(annotationId)}/comments`,
+        comment,
+      ),
+    editComment: (commentId, edit) =>
+      call<CommentResponse>('PATCH', `/api/comments/${encodeURIComponent(commentId)}`, edit),
+    deleteComment: (commentId) =>
+      call<DeleteCommentResponse>('DELETE', `/api/comments/${encodeURIComponent(commentId)}`),
   };
 }

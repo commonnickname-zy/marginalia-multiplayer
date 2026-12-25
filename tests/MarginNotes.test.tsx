@@ -95,7 +95,7 @@ describe('margin notes', () => {
     const textbox = within(dialog).getByRole('textbox', { name: 'Your note' });
     expect(textbox).toHaveFocus();
     await user.type(textbox, 'Lovely line');
-    await user.click(within(dialog).getByRole('button', { name: 'Save note' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save privately' }));
 
     const preview = await screen.findByRole('button', { name: /Lovely line/ });
     expect(preview).toHaveStyle({ top: '300px' });
@@ -125,7 +125,7 @@ describe('margin notes', () => {
     await user.click(await screen.findByRole('button', { name: 'Add note' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByRole('textbox'), 'Keep me');
-    await user.click(within(dialog).getByRole('button', { name: 'Save note' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save privately' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('disk full');
     expect(within(dialog).getByRole('textbox')).toHaveValue('Keep me');

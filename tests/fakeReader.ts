@@ -99,6 +99,10 @@ export class MemoryNoteRepository implements NoteRepository {
     return counts;
   }
 
+  async remove(noteId: string): Promise<void> {
+    this.notes = this.notes.filter((n) => n.id !== noteId);
+  }
+
   async addReply(noteId: string, reply: LocalReply): Promise<LocalNote> {
     const index = this.notes.findIndex((n) => n.id === noteId);
     const note = this.notes[index];
@@ -212,5 +216,18 @@ export function fakeApi(me: MeResponse = readerMe) {
     })),
     listMembers: vi.fn<ApiClient['listMembers']>(async () => []),
     revokeMember: vi.fn<ApiClient['revokeMember']>(async () => undefined),
+    listAnnotations: vi.fn<ApiClient['listAnnotations']>(async () => []),
+    createAnnotation: vi.fn<ApiClient['createAnnotation']>(async () => {
+      throw new Error('createAnnotation was not expected');
+    }),
+    addComment: vi.fn<ApiClient['addComment']>(async () => {
+      throw new Error('addComment was not expected');
+    }),
+    editComment: vi.fn<ApiClient['editComment']>(async () => {
+      throw new Error('editComment was not expected');
+    }),
+    deleteComment: vi.fn<ApiClient['deleteComment']>(async () => {
+      throw new Error('deleteComment was not expected');
+    }),
   } satisfies ApiClient;
 }

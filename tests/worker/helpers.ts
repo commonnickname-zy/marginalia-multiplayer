@@ -54,7 +54,7 @@ export async function createWorld(extraEnv: Partial<Env> = {}): Promise<World> {
 
 export async function call(
   world: World,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   options: CallOptions = {},
 ): Promise<Response> {

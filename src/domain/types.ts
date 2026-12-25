@@ -61,6 +61,8 @@ export interface ShelfBook {
   /** Identity of the one exact file this entry stands for. */
   fileSha256: FileSha256;
   addedAt: IsoTimestamp;
+  /** Shared notes on this book, as last reported by the server. Absent for a local-only shelf. */
+  noteCount?: number;
 }
 
 /** Device-local copy of an imported EPUB, keyed by file hash. */
