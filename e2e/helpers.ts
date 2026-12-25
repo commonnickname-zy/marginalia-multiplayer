@@ -10,6 +10,9 @@ export const fixtureSha256 = createHash('sha256').update(readFileSync(fixturePat
 export const nestedTocFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-nested-toc.epub', import.meta.url),
 );
+export const illustratedFixturePath = fileURLToPath(
+  new URL('./fixtures/synthetic-illustrated.epub', import.meta.url),
+);
 export const hostileFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-hostile.epub', import.meta.url),
 );

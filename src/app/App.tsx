@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
 import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/noteRepository';
@@ -95,11 +95,12 @@ export function App({
     onSignedOut();
   }, [api, shelfCache, onSignedOut]);
 
-  const header = (
+  const renderHeader = (controls?: ReactNode) => (
     <AppHeader
       {...(openBook ? { reading: openBook, onBackToShelf: backToShelf } : {})}
       importing={importing}
       onFile={(file) => void handleFile(file)}
+      controls={controls}
       account={{
         pseudonym: me.member.pseudonym,
         ...(isOwner
@@ -117,7 +118,7 @@ export function App({
 
   if (showMembers && isOwner) {
     return (
-      <SingleColumnShell header={header} notice={notice}>
+      <SingleColumnShell header={renderHeader()} notice={notice}>
         <MembersPanel api={api} selfId={me.member.id} onBack={() => setShowMembers(false)} />
       </SingleColumnShell>
     );
@@ -135,7 +136,7 @@ export function App({
         me={me}
         createReader={createReader}
         onImportCopy={shelf.importCopy}
-        header={header}
+        header={renderHeader}
         notice={notice}
       />
     );
@@ -143,7 +144,7 @@ export function App({
 
   return (
     <SingleColumnShell
-      header={header}
+      header={renderHeader()}
       notice={
         notice ??
         shelf.error ??

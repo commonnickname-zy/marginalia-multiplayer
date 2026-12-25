@@ -2,16 +2,28 @@ import { useRef, type ReactNode } from 'react';
 import { Button } from './Button';
 
 export interface AppHeaderProps {
-  /** The book being read, if any. */
-  reading?: { title: string; fileSha256: string };
+  /** The book being read, if any. Importing is only offered on the shelf. */
+  reading?: { title: string };
   onBackToShelf?: () => void;
   importing: boolean;
   onFile: (file: File) => void;
+  /** Reader controls shown in the header while reading. */
+  controls?: ReactNode;
   /** Who is signed in. `onMembers` is only provided to the owner. */
   account?: { pseudonym: string; onMembers?: () => void; onSignOut: () => void };
 }
 
-export function AppHeader({ reading, onBackToShelf, importing, onFile, account }: AppHeaderProps) {
+/** Builds the header; the reader supplies its own controls so the page has one toolbar. */
+export type HeaderRenderer = (controls?: ReactNode) => ReactNode;
+
+export function AppHeader({
+  reading,
+  onBackToShelf,
+  importing,
+  onFile,
+  controls,
+  account,
+}: AppHeaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <header className="app-header">
@@ -22,28 +34,29 @@ export function AppHeader({ reading, onBackToShelf, importing, onFile, account }
           </Button>
         )}
         <h1 className="app-title">Shared Marginalia</h1>
+        {reading && <span className="app-file__info">{reading.title}</span>}
       </div>
+      {controls}
       <div className="app-file">
-        {reading && (
-          <span className="app-file__info">
-            {reading.title} · SHA-256 <code data-testid="file-sha256">{reading.fileSha256}</code>
-          </span>
+        {!reading && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".epub,application/epub+zip"
+              aria-label="EPUB file"
+              hidden
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = ''; // allow re-importing the same file
+                if (file) onFile(file);
+              }}
+            />
+            <Button disabled={importing} onClick={() => fileInputRef.current?.click()}>
+              {importing ? 'Reading file…' : 'Add EPUB'}
+            </Button>
+          </>
         )}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".epub,application/epub+zip"
-          aria-label="EPUB file"
-          hidden
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = ''; // allow re-importing the same file
-            if (file) onFile(file);
-          }}
-        />
-        <Button disabled={importing} onClick={() => fileInputRef.current?.click()}>
-          {importing ? 'Reading file…' : 'Add EPUB'}
-        </Button>
         {account && (
           <span className="account">
             <span>

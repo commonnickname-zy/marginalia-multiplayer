@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 import { strToU8, zipSync } from 'fflate';
 
 const fixturesDir = resolve(dirname(fileURLToPath(import.meta.url)), '../e2e/fixtures');
@@ -243,3 +244,121 @@ const hostile = zipSync({
 });
 writeFileSync(resolve(fixturesDir, 'synthetic-hostile.epub'), hostile);
 console.log(`Wrote synthetic-hostile.epub (${hostile.length} bytes)`);
+
+// Full-page illustrations on their own spine items, styled the way commercial EPUBs do it
+// (`max-height: 98%`, which depends on a frame height that is itself sized to the image).
+const solidPng = (width, height, [r, g, b]) => {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, 'ascii');
+    data.copy(out, 8);
+    out.writeUInt32BE(crc(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(width).fill([r, g, b]).flat())]);
+  const raw = Buffer.concat(Array(height).fill(row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+};
+
+const illustrationIds = ['pic1', 'pic2', 'pic3'];
+const illustratedSpine = ['text1', 'pic1', 'pic2', 'pic3', 'text2'];
+const illustratedCss = `${styleCss}img { max-width: 100%; }
+img.insert { max-height: 98%; width: auto !important; clear: both; }
+`;
+const illustratedOpf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:uuid:2c6f8d14-93a1-4e07-b5d2-71a0c4e8f913</dc:identifier>
+    <dc:title>The Lantern Index (Illustrated)</dc:title>
+    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="css" href="style.css" media-type="text/css" />
+${illustratedSpine.map((id) => `    <item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml" />`).join('\n')}
+${illustrationIds.map((id) => `    <item id="${id}-img" href="${id}.png" media-type="image/png" />`).join('\n')}
+  </manifest>
+  <spine>
+${illustratedSpine.map((id) => `    <itemref idref="${id}" />`).join('\n')}
+  </spine>
+</package>
+`;
+const illustratedNav = xhtml(
+  'Contents',
+  `<nav epub:type="toc" id="toc">
+<ol>
+<li><a href="text1.xhtml">Before the Pictures</a></li>
+<li><a href="pic1.xhtml">The Pictures</a></li>
+<li><a href="text2.xhtml">After the Pictures</a></li>
+</ol>
+</nav>`,
+);
+const textPage = (title, lead) =>
+  xhtml(
+    title,
+    `<h1>${title}</h1>\n${Array.from({ length: 14 }, (_, k) => `<p>${lead} ${k + 1}. ${fillerSentences[k % 12]} ${fillerSentences[(k + 5) % 12]}</p>`).join('\n')}`,
+  );
+const illustrated = zipSync({
+  mimetype: [strToU8('application/epub+zip'), stored],
+  'META-INF/container.xml': [strToU8(containerXml), deflated],
+  'OEBPS/content.opf': [strToU8(illustratedOpf), deflated],
+  'OEBPS/nav.xhtml': [strToU8(illustratedNav), deflated],
+  'OEBPS/style.css': [strToU8(illustratedCss), deflated],
+  'OEBPS/text1.xhtml': [strToU8(textPage('Before the Pictures', 'Opening line')), deflated],
+  'OEBPS/text2.xhtml': [strToU8(textPage('After the Pictures', 'Closing line')), deflated],
+  ...Object.fromEntries(
+    illustrationIds.flatMap((id, i) => [
+      [
+        `OEBPS/${id}.xhtml`,
+        [
+          strToU8(
+            xhtml(
+              `Picture ${i + 1}`,
+              `<section><img class="insert" alt="Picture ${i + 1}" src="${id}.png" /></section>`,
+            ),
+          ),
+          deflated,
+        ],
+      ],
+      [
+        `OEBPS/${id}.png`,
+        [
+          solidPng(
+            800,
+            1200,
+            [
+              [200, 90, 60],
+              [60, 120, 200],
+              [70, 160, 90],
+            ][i],
+          ),
+          stored,
+        ],
+      ],
+    ]),
+  ),
+});
+writeFileSync(resolve(fixturesDir, 'synthetic-illustrated.epub'), illustrated);
+console.log(`Wrote synthetic-illustrated.epub (${illustrated.length} bytes)`);

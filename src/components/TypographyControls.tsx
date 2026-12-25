@@ -10,8 +10,8 @@ export interface TypographyControlsProps {
 
 export function TypographyControls({ preferences, onChange }: TypographyControlsProps) {
   return (
-    <div className="toolbar" role="group" aria-label="Typography">
-      <label className="toolbar__field">
+    <div className="typography" role="group" aria-label="Typography">
+      <label className="typography__field">
         Text size
         <input
           type="range"
@@ -21,7 +21,7 @@ export function TypographyControls({ preferences, onChange }: TypographyControls
         />
         <output>{preferences.fontSizePx}px</output>
       </label>
-      <label className="toolbar__field">
+      <label className="typography__field">
         Text width
         <input
           type="range"

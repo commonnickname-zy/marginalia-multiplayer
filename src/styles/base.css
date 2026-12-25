@@ -32,6 +32,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -87,6 +89,12 @@ body {
   flex: 1;
   min-height: 0;
   position: relative;
+}
+
+/* EPUB.js scrolls by the height of a chapter added above the view. Browser scroll anchoring would
+   scroll by it again (and not at all at the very top), so it is off. */
+.reader-host .epub-container {
+  overflow-anchor: none;
 }
 
 .reader-empty {

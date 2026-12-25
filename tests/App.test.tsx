@@ -91,11 +91,13 @@ describe('App', () => {
     expect(screen.getByRole('complementary', { name: 'Margin notes' })).toBeInTheDocument();
   });
 
-  it('shows the file hash, opens the book into the container, and lists chapters', async () => {
+  it('opens the book into the container with one header and no import or hash', async () => {
     await importBook(reader);
 
-    expect(await screen.findByTestId('file-sha256')).toHaveTextContent(fakeHash(epubFile()));
     expect(await screen.findByRole('button', { name: 'Two' })).toBeInTheDocument();
+    expect(screen.queryByTestId('file-sha256')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add EPUB' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByLabelText('Text size')).toBeInTheDocument();
     expect(reader.open).toHaveBeenCalledOnce();
     const [blob, container] = reader.open.mock.calls[0]!;
     expect(blob).toBeInstanceOf(Blob);
@@ -210,7 +212,8 @@ describe('App', () => {
       const { user } = renderApp(reader, library, notes);
       await user.upload(screen.getByLabelText('EPUB file'), epubFile());
       await screen.findByRole('navigation', { name: 'Chapters' });
-      await user.upload(screen.getByLabelText('EPUB file'), epubFile('other.epub'));
+      await user.click(screen.getByRole('button', { name: /Shelf/ }));
+      await user.upload(await screen.findByLabelText('EPUB file'), epubFile('other.epub'));
       await waitFor(() => expect(reader.open).toHaveBeenCalledTimes(2));
       expect((reader.open.mock.calls[1]![0] as File).name).toBe('other.epub');
       library.localBooks.books.delete(fakeHash(epubFile('other.epub')));

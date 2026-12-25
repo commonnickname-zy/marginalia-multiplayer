@@ -5,7 +5,6 @@ import {
   CH3_TITLE,
   apiPaths,
   epubLeaks,
-  fixtureSha256,
   frames,
   importFixture,
   nestedTocFixturePath,
@@ -49,20 +48,26 @@ test.describe('local EPUB reader', () => {
     }
   });
 
-  test('shows the SHA-256 and gives the same hash when the file is re-imported', async ({
-    page,
-  }) => {
+  test('the same file is one book on the shelf however often it is imported', async ({ page }) => {
     await page.goto('/');
     await importFixture(page);
-    await expect(page.getByTestId('file-sha256')).toHaveText(fixtureSha256);
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+    // The reader offers no import and shows no hash: one header, with the reading controls in it.
+    await expect(page.getByRole('button', { name: 'Add EPUB' })).toHaveCount(0);
+    await expect(page.getByTestId('file-sha256')).toHaveCount(0);
+    await expect(page.getByRole('banner').getByLabel('Text size')).toBeVisible();
 
+    const books = page.getByRole('list', { name: 'Books' }).getByRole('listitem');
+    await page.getByRole('button', { name: '← Shelf' }).click();
+    await expect(books).toHaveCount(1);
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
-    await expect(page.getByTestId('file-sha256')).toHaveText(fixtureSha256);
 
     await page.reload();
     await importFixture(page);
-    await expect(page.getByTestId('file-sha256')).toHaveText(fixtureSha256);
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+    await page.getByRole('button', { name: '← Shelf' }).click();
+    await expect(books).toHaveCount(1);
   });
 
   test('lists chapters and navigates between them', async ({ page }) => {

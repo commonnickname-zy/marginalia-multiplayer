@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
 import { publishNotes } from '../annotations/publishNotes';
@@ -6,6 +6,7 @@ import { mergeThreads, privateToThreads, sharedToThreads } from '../annotations/
 import { useNotes } from '../annotations/useNotes';
 import { useSharedNotes, type SharedNotesApi } from '../annotations/useSharedNotes';
 import { MarginNotes } from '../components/MarginNotes';
+import type { HeaderRenderer } from '../components/AppHeader';
 import type { NoteDestination } from '../components/NotePanels';
 import { SharedNotesPanel } from '../components/SharedNotesPanel';
 import { SelectionPanel } from '../components/SelectionPanel';
@@ -29,7 +30,7 @@ export interface ReaderViewProps {
   /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
   me: MeResponse;
   preferencesRepository: PreferencesRepository;
-  header: ReactNode;
+  header: HeaderRenderer;
   notice: string | null;
 }
 
@@ -92,7 +93,7 @@ export function ReaderView({
 
   return (
     <div className="app-shell">
-      {header}
+      {header(<TypographyControls preferences={preferences} onChange={setPreferences} />)}
 
       <div className="app-sidebar">
         <nav aria-label="Chapters">
@@ -127,7 +128,6 @@ export function ReaderView({
       </div>
 
       <main className="app-reader" aria-label="Reading surface">
-        <TypographyControls preferences={preferences} onChange={setPreferences} />
         {errorMessage && (
           <p role="alert" className="alert">
             {errorMessage}

@@ -13,6 +13,7 @@ import {
   type Unsubscribe,
 } from './ReaderAdapter';
 import { spineStepOf } from './cfiSection';
+import { injectHeadStyle } from './injectHeadStyle';
 import { describeRange } from './selectionContext';
 import { flattenToc } from './toc';
 import { resolveTocHref } from './tocHref';
@@ -25,14 +26,26 @@ const PREFERENCES_STYLE_ID = 'marginalia-preferences';
 const HIGHLIGHT_NAME = 'marginalia-note';
 
 const DEFAULT_PREFERENCES: ReaderPreferences = { fontSizePx: 18, textWidthPx: 680 };
+const DEFAULT_IMAGE_MAX_HEIGHT_PX = 700;
+const IMAGE_HEIGHT_MARGIN_PX = 24;
 
-function preferencesCss({ fontSizePx, textWidthPx }: ReaderPreferences): string {
+function preferencesCss(
+  { fontSizePx, textWidthPx }: ReaderPreferences,
+  maxImageHeightPx: number,
+): string {
   // !important: EPUB.js sets inline margin/padding on body during layout.
+  // Books cap images with `max-height: 98%`. Each chapter frame is sized to its content, so that
+  // percentage depends on the frame height, which depends on the image: sizes collapse and jitter.
+  // A pixel cap taken from the reading surface breaks the loop. `:not(#x)` outranks `img.insert`.
   return `body {
   font-size: ${fontSizePx}px !important;
   max-width: ${textWidthPx}px !important;
   margin: 0 auto !important;
   padding: 0 1rem !important;
+}
+body img:not(#x) {
+  max-width: 100% !important;
+  max-height: ${maxImageHeightPx}px !important;
 }
 ::highlight(${HIGHLIGHT_NAME}) {
   background-color: rgba(222, 170, 60, 0.4);
@@ -59,6 +72,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 const MOUNT_STYLE = 'width:100%;height:100%';
 const POSITION_DELAY_MS = 150;
+const SCROLL_CHECK_MS = 50;
+/** How far past the visible area (in screens) chapters are kept loaded, above and below. */
+const LOOKAHEAD_SCREENS = 2;
+const MIN_LOOKAHEAD_PX = 1200;
 
 /** One open() call's EPUB.js objects. */
 interface Session {
@@ -71,16 +88,28 @@ interface Session {
   settled: boolean;
   /** Watches the host and every rendered chapter frame for size changes. */
   resizeObserver?: ResizeObserver;
+  /** Pending throttled chapter-loading check, and whether another is due once it finishes. */
+  checkTimer?: ReturnType<typeof setTimeout> | undefined;
+  checking: boolean;
+  checkAgain: boolean;
+  /** Identifies the latest typography change, whose position hold supersedes earlier ones. */
+  holdToken: number;
 }
 
 /** The parts of EPUB.js's untyped continuous view manager that this adapter touches. */
 interface ContinuousManager {
   container?: HTMLElement;
   views?: { find(section: unknown): { element: HTMLElement } | undefined };
+  trim?: () => Promise<void>;
+  check?: () => Promise<unknown>;
+  scrollTop?: number;
+  q?: { enqueue(task: () => unknown): Promise<unknown> };
+  settings?: { offset?: number };
 }
 
 function destroySession(session: Session): void {
   try {
+    clearTimeout(session.checkTimer);
     session.resizeObserver?.disconnect();
     session.rendition?.destroy();
     session.book.destroy();
@@ -112,6 +141,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   private session: Session | null = null;
   private location: ReaderLocation | null = null;
   private preferences: ReaderPreferences = DEFAULT_PREFERENCES;
+  private maxImageHeightPx = DEFAULT_IMAGE_MAX_HEIGHT_PX;
   private highlights: readonly AnchorRequest[] = [];
   // Ranges stay valid across reflow; failures are cached too (null) until the document goes away.
   private rangeCache = new WeakMap<Document, Map<string, Range | null>>();
@@ -131,6 +161,9 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       mount: document.createElement('div'),
       cancelled: false,
       settled: false,
+      checking: false,
+      checkAgain: false,
+      holdToken: 0,
     };
     session.mount.style.cssText = MOUNT_STYLE;
     this.session = session;
@@ -199,14 +232,43 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     });
     session.rendition = rendition;
 
+    // EPUB.js trims chapters scrolled far past and adds them back later. Each trim shifts scrollTop
+    // and shrinks the scrollable height, so the scrollbar jumps. Chapters already placed stay placed
+    // (EPUB.js still unloads the frames of those far off screen, keeping their height).
+    await rendition.started;
+    const manager = this.managerOf(session);
+    if (manager) this.patchManager(manager);
+    this.maxImageHeightPx = this.imageCap(mount);
+    this.applyLookahead(session);
+
+    // Our CSS goes into each chapter before its first layout. Applied afterwards (the content hook),
+    // it shrinks images and reflows text in a chapter that is already on screen or above it.
+    book.spine.hooks.serialize.register((_output: string, section: { output?: string }) => {
+      if (session.cancelled || !section.output) return;
+      section.output = injectHeadStyle(
+        section.output,
+        PREFERENCES_STYLE_ID,
+        preferencesCss(this.preferences, this.maxImageHeightPx),
+      );
+    });
+
     // Anything that resizes the host or a chapter frame, or scrolls the reading container, can move
     // anchors. Scroll does not bubble, so listen in the capture phase on the mount.
-    const resizeObserver = new ResizeObserver(() => this.scheduleLayout(session));
+    const resizeObserver = new ResizeObserver(() => {
+      const cap = this.imageCap(mount);
+      if (cap !== this.maxImageHeightPx) {
+        this.maxImageHeightPx = cap;
+        this.mountedContents().forEach((c) => this.applyPreferences(c));
+      }
+      this.applyLookahead(session);
+      this.scheduleLayout(session);
+    });
     resizeObserver.observe(mount);
     session.resizeObserver = resizeObserver;
     mount.addEventListener(
       'scroll',
       () => {
+        this.scheduleChapterCheck(session);
         this.scheduleLayout(session);
         this.schedulePosition(session);
       },
@@ -305,8 +367,14 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
    * Like alignToSectionStart, for a position inside a chapter: display(cfi) computes its scroll
    * offset before neighbouring chapters have been laid out, and can end up in the wrong place.
    * Scroll the passage to the top of the reading surface until that holds for a few checks.
+   * With `hold`, stop as soon as the reader scrolls (the surface moved on its own) or a newer
+   * `hold` supersedes this one.
    */
-  private async alignToCfi(session: Session, cfi: string): Promise<void> {
+  private async alignToCfi(
+    session: Session,
+    cfi: string,
+    hold?: { superseded: () => boolean },
+  ): Promise<void> {
     const manager = (session.rendition as unknown as { manager?: ContinuousManager } | undefined)
       ?.manager;
     const step = spineStepOf(cfi);
@@ -314,10 +382,18 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     if (step === null || !section || !manager?.container || !manager.views) return;
 
     let stableChecks = 0;
+    let lastSet: number | null = null;
     for (let attempt = 0; attempt < ALIGN_MAX_ATTEMPTS && stableChecks < 3; attempt += 1) {
       const view = manager.views.find(section);
       const contents = this.mountedContents().find((c) => spineStepOf(c.cfiBase) === step);
       if (session.cancelled || !view || !contents) return;
+      if (
+        hold &&
+        (hold.superseded() ||
+          (lastSet !== null && Math.abs(manager.container.scrollTop - lastSet) > 2))
+      ) {
+        return;
+      }
       const range = this.rangeFor(contents, cfi);
       if (!range) return;
       // A CFI to a whole element resolves to a collapsed range, which has no geometry of its own.
@@ -328,8 +404,10 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       const target = view.element.offsetTop + anchor.getBoundingClientRect().top;
       if (Math.abs(manager.container.scrollTop - target) > 1) {
         manager.container.scrollTop = target;
+        lastSet = manager.container.scrollTop;
         stableChecks = 0;
       } else {
+        lastSet = manager.container.scrollTop;
         stableChecks += 1;
       }
       await new Promise((resolve) => setTimeout(resolve, ALIGN_INTERVAL_MS));
@@ -337,9 +415,18 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   }
 
   setPreferences(preferences: ReaderPreferences): void {
+    const session = this.session;
+    // Changing the text size reflows the chapters above the visible one too. Browser scroll
+    // anchoring is off (see base.css), so put the passage that was at the top back there.
+    if (session && !session.cancelled) this.updatePosition(session);
+    const hold = this.location?.cfi;
     this.preferences = preferences;
     this.mountedContents().forEach((c) => this.applyPreferences(c));
-    this.scheduleLayout(this.session);
+    this.scheduleLayout(session);
+    if (session && hold) {
+      const token = ++session.holdToken;
+      void this.alignToCfi(session, hold, { superseded: () => session.holdToken !== token });
+    }
   }
 
   clearSelection(): void {
@@ -491,6 +578,72 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     return () => this.locationListeners.delete(listener);
   }
 
+  /** The tallest an image may be: the reading surface, less a margin. */
+  private imageCap(mount: HTMLElement): number {
+    const height = mount.clientHeight;
+    return height > 0
+      ? Math.max(200, height - IMAGE_HEIGHT_MARGIN_PX)
+      : DEFAULT_IMAGE_MAX_HEIGHT_PX;
+  }
+
+  private managerOf(session: Session): ContinuousManager | undefined {
+    return (session.rendition as unknown as { manager?: ContinuousManager } | undefined)?.manager;
+  }
+
+  private patchManager(manager: ContinuousManager): void {
+    manager.trim = () => Promise.resolve();
+
+    // check() reads a scroll position that is only refreshed by scroll events. Right after a chapter
+    // is added above, it is stale, and check() keeps adding chapters above that are not needed.
+    const check = manager.check?.bind(manager);
+    if (check) {
+      manager.check = () => {
+        if (manager.container) manager.scrollTop = manager.container.scrollTop;
+        return check();
+      };
+    }
+  }
+
+  /** EPUB.js loads chapters within `offset` px of the visible area and unloads those beyond it. */
+  private applyLookahead(session: Session): void {
+    const manager = this.managerOf(session);
+    if (!manager?.settings) return;
+    manager.settings.offset = Math.max(
+      MIN_LOOKAHEAD_PX,
+      Math.round(session.mount.clientHeight * LOOKAHEAD_SCREENS),
+    );
+  }
+
+  /**
+   * EPUB.js decides which chapters to load in a handler debounced by 30ms, which never runs while
+   * scrolling continues, so chapters ahead only appear once the reader stops. Run the same check
+   * at a steady rate during scrolling instead.
+   */
+  private scheduleChapterCheck(session: Session): void {
+    if (session.cancelled) return;
+    if (session.checking) {
+      session.checkAgain = true;
+      return;
+    }
+    if (session.checkTimer !== undefined) return;
+    session.checkTimer = setTimeout(() => {
+      session.checkTimer = undefined;
+      const manager = this.managerOf(session);
+      if (session.cancelled || !manager?.q || !manager.check) return;
+      const check = manager.check.bind(manager);
+      session.checking = true;
+      manager.q
+        .enqueue(check)
+        .catch(() => undefined)
+        .finally(() => {
+          session.checking = false;
+          if (!session.checkAgain) return;
+          session.checkAgain = false;
+          this.scheduleChapterCheck(session);
+        });
+    }, SCROLL_CHECK_MS);
+  }
+
   private requireSession(): Session {
     if (!this.session) throw new ReaderError('not-open', 'No book is open.');
     return this.session;
@@ -510,7 +663,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       style.id = PREFERENCES_STYLE_ID;
       doc.head.appendChild(style);
     }
-    style.textContent = preferencesCss(this.preferences);
+    style.textContent = preferencesCss(this.preferences, this.maxImageHeightPx);
   }
 
   private trackSelection(contents: Contents): void {

@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
 import type { SharedNotesApi } from '../annotations/useSharedNotes';
 import { sha256Hex } from '../books/hash';
 import { ImportCopy } from '../components/ImportCopy';
-import { SingleColumnShell } from '../components/AppHeader';
+import { SingleColumnShell, type HeaderRenderer } from '../components/AppHeader';
 import type { ShelfBook } from '../domain/types';
 import type { LocalBookRepository, PreferencesRepository } from '../library/repositories';
 import type { ImportResult } from '../library/useLibrary';
@@ -35,7 +35,7 @@ export interface OpenBookProps {
   me: MeResponse;
   createReader: () => ReaderAdapter;
   onImportCopy: (book: ShelfBook, file: File) => Promise<ImportResult>;
-  header: ReactNode;
+  header: HeaderRenderer;
   notice: string | null;
 }
 
@@ -108,7 +108,7 @@ export function OpenBook({
   }
 
   return (
-    <SingleColumnShell header={header} notice={notice}>
+    <SingleColumnShell header={header()} notice={notice}>
       <section className="gate" aria-label={book.title}>
         <h2 className="gate__title">{book.title}</h2>
         {gate.status === 'loading' && <p className="muted">Opening book…</p>}
