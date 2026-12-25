@@ -78,6 +78,11 @@ export class FakeReader implements ReaderAdapter {
   private layoutListeners = new Set<() => void>();
   /** Stands for a layout change: tells every subscriber. */
   layoutListener = () => this.layoutListeners.forEach((listener) => listener());
+  keyListeners = new Set<(event: KeyboardEvent) => void>();
+  onKeyDown = (listener: (event: KeyboardEvent) => void) => {
+    this.keyListeners.add(listener);
+    return () => void this.keyListeners.delete(listener);
+  };
   onSelection = (listener: (s: ReaderSelection | null) => void) => {
     this.selectionListener = listener;
     return () => undefined;

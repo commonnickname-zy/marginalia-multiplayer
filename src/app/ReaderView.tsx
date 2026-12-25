@@ -3,6 +3,8 @@ import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
 import { publishNotes } from '../annotations/publishNotes';
 import { mergeThreads, privateToThreads, sharedToThreads } from '../annotations/threads';
+import { useCommentNavigation } from '../annotations/useCommentNavigation';
+import { CommentNav } from '../components/CommentNav';
 import { useNotes } from '../annotations/useNotes';
 import { useSharedNotes, type SharedNotesApi } from '../annotations/useSharedNotes';
 import { MarginNotes } from '../components/MarginNotes';
@@ -74,6 +76,7 @@ export function ReaderView({
   useEffect(() => {
     adapter?.setHighlights(threads.map(({ id, cfiRange }) => ({ id, cfiRange })));
   }, [adapter, threads, reader.status]);
+  const navigation = useCommentNavigation(adapter, reader.status === 'ready', threads);
 
   async function addNote(
     selection: Parameters<typeof notes.addNote>[0],
@@ -97,6 +100,13 @@ export function ReaderView({
       {header(<TypographyControls preferences={preferences} onChange={setPreferences} />)}
 
       <div className="app-sidebar">
+        <CommentNav
+          count={navigation.count}
+          position={navigation.position}
+          onPrevious={navigation.previous}
+          onNext={navigation.next}
+          onOpen={navigation.openCurrent}
+        />
         <nav aria-label="Chapters">
           <h2 className="section-label">Chapters</h2>
           {reader.status === 'ready' ? (
@@ -144,6 +154,8 @@ export function ReaderView({
           hostRef={reader.containerRef}
           threads={threads}
           selection={reader.selection}
+          emphasisId={navigation.emphasisId}
+          openRequest={navigation.openRequest}
           writable={shared.writable}
           isOwner={me.member.role === 'owner'}
           onAddNote={addNote}

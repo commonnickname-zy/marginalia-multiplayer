@@ -114,6 +114,8 @@ export interface ReaderAdapter {
   onSelection(listener: (selection: ReaderSelection | null) => void): Unsubscribe;
   clearSelection(): void;
   onLocationChange(listener: (location: ReaderLocation) => void): Unsubscribe;
+  /** Keys pressed while focus is inside the book text (they do not reach the page). */
+  onKeyDown(listener: (event: KeyboardEvent) => void): Unsubscribe;
 
   /** Replaces the set of highlighted passages. Highlights follow reflow and chapter remounts. */
   setHighlights(highlights: readonly AnchorRequest[]): void;

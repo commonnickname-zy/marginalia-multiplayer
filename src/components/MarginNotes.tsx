@@ -7,6 +7,7 @@ import {
   type NoteThread,
   type ThreadComment,
 } from '../annotations/threads';
+import type { OpenRequest } from '../annotations/useCommentNavigation';
 import { useMarginAnchors } from '../annotations/useMarginAnchors';
 import type { ReaderAdapter, ReaderSelection } from '../reader/ReaderAdapter';
 import { FloatingPanel } from './FloatingPanel';
@@ -33,6 +34,10 @@ export interface MarginNotesProps {
   hostRef: RefObject<HTMLElement | null>;
   threads: NoteThread[];
   selection: ReaderSelection | null;
+  /** The note just navigated to: its preview stands out and is never stacked. */
+  emphasisId?: string | null;
+  /** Opens that thread's panel. */
+  openRequest?: OpenRequest | null;
   /** False while the server cannot be reached: shared threads are then read-only. */
   writable: boolean;
   /** The library owner may remove anyone's shared comment. */
@@ -53,6 +58,8 @@ export function MarginNotes({
   hostRef,
   threads,
   selection,
+  emphasisId = null,
+  openRequest = null,
   writable,
   isOwner,
   onAddNote,
@@ -93,11 +100,11 @@ export function MarginNotes({
           id: anchor.id,
           targetY: anchor.top,
           height: anchor.id === SELECTION_ID ? ACTION_HEIGHT : PREVIEW_HEIGHT,
-          pinned: anchor.id === SELECTION_ID,
+          pinned: anchor.id === SELECTION_ID || anchor.id === emphasisId,
         })),
         { minY, maxY, gap: GAP, stackHeight: STACK_HEIGHT },
       ),
-    [anchors, minY, maxY],
+    [anchors, minY, maxY, emphasisId],
   );
 
   // After saving, move focus to the new preview as soon as it has been placed.
@@ -126,6 +133,15 @@ export function MarginNotes({
     setPanelTop(Math.max(8, opener.getBoundingClientRect().top));
     setPanel(next);
   }
+
+  useEffect(() => {
+    if (!openRequest) return;
+    const preview = layerRef.current?.querySelector<HTMLElement>(
+      `[data-note-id="${openRequest.threadId}"]`,
+    );
+    const opener = preview ?? (document.activeElement as HTMLElement | null) ?? document.body;
+    open({ kind: 'thread', threadId: openRequest.threadId }, opener);
+  }, [openRequest]);
 
   function close() {
     setPanel(null);
@@ -200,6 +216,7 @@ export function MarginNotes({
               data-source={thread.source}
               data-author-color={authorColor(lead.authorKey)}
               data-displaced={item.displaced}
+              data-emphasised={thread.id === emphasisId}
               style={style}
               aria-haspopup="dialog"
               aria-expanded={isOpen}

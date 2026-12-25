@@ -168,6 +168,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   private positionTimer: ReturnType<typeof setTimeout> | null = null;
   private selectionListeners = new Set<(selection: ReaderSelection | null) => void>();
   private locationListeners = new Set<(location: ReaderLocation) => void>();
+  private keyListeners = new Set<(event: KeyboardEvent) => void>();
 
   async open(epub: Blob, container: HTMLElement, options: OpenOptions = {}): Promise<void> {
     this.close();
@@ -300,6 +301,9 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       if (session.cancelled) return;
       this.trackSelection(contents);
       this.trackLayout(session, contents);
+      contents.document.addEventListener('keydown', (event) => {
+        if (this.session === session) this.keyListeners.forEach((listener) => listener(event));
+      });
     });
     rendition.on('relocated', (located: { start: { cfi: string; href: string } }) => {
       if (session.cancelled) return;
@@ -460,6 +464,11 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     doc.getSelection()?.removeAllRanges();
     // Don't wait for the debounced selectionchange: stale selection UI would displace new notes.
     this.emitSelection(null);
+  }
+
+  onKeyDown(listener: (event: KeyboardEvent) => void): Unsubscribe {
+    this.keyListeners.add(listener);
+    return () => void this.keyListeners.delete(listener);
   }
 
   setHighlights(highlights: readonly AnchorRequest[]): void {
