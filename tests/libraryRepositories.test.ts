@@ -7,7 +7,7 @@ import type { LocalNote, ShelfBook } from '../src/domain/types';
 import {
   IndexedDbLocalBookRepository,
   IndexedDbPreferencesRepository,
-  IndexedDbShelfRepository,
+  IndexedDbShelfCache,
 } from '../src/library/repositories';
 import { openMarginaliaDb } from '../src/storage/db';
 
@@ -32,21 +32,30 @@ const note = (id: string, fileSha256: string): LocalNote => ({
   replies: [],
 });
 
-describe('IndexedDbShelfRepository', () => {
-  it('lists books oldest first and persists across instances', async () => {
+describe('IndexedDbShelfCache', () => {
+  it('reads books oldest first and persists across instances', async () => {
     const name = freshName();
-    const first = new IndexedDbShelfRepository(name);
-    await first.add(shelfBook('b', 'h2', '2024-01-02T00:00:00.000Z'));
-    await first.add(shelfBook('a', 'h1', '2024-01-01T00:00:00.000Z'));
+    await new IndexedDbShelfCache(name).replaceAll([
+      shelfBook('b', 'h2', '2024-01-02T00:00:00.000Z'),
+      shelfBook('a', 'h1', '2024-01-01T00:00:00.000Z'),
+    ]);
 
-    const again = new IndexedDbShelfRepository(name);
-    expect((await again.list()).map((b) => b.id)).toEqual(['a', 'b']);
+    const again = new IndexedDbShelfCache(name);
+    expect((await again.read()).map((b) => b.id)).toEqual(['a', 'b']);
   });
 
-  it('refuses a second entry for the same file hash', async () => {
-    const repo = new IndexedDbShelfRepository(freshName());
-    await repo.add(shelfBook('a', 'same', '2024-01-01T00:00:00.000Z'));
-    await expect(repo.add(shelfBook('b', 'same', '2024-01-02T00:00:00.000Z'))).rejects.toThrow();
+  it('replaces the whole cached shelf, dropping books the server no longer lists', async () => {
+    const cache = new IndexedDbShelfCache(freshName());
+    await cache.replaceAll([shelfBook('a', 'h1', '2024-01-01T00:00:00.000Z')]);
+    await cache.replaceAll([shelfBook('b', 'h2', '2024-01-02T00:00:00.000Z')]);
+    expect((await cache.read()).map((b) => b.id)).toEqual(['b']);
+  });
+
+  it('clears the cache', async () => {
+    const cache = new IndexedDbShelfCache(freshName());
+    await cache.replaceAll([shelfBook('a', 'h1', '2024-01-01T00:00:00.000Z')]);
+    await cache.clear();
+    expect(await cache.read()).toEqual([]);
   });
 });
 

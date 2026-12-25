@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import type { LocalNote } from '../src/domain/types';
-import { FakeReader, MemoryNoteRepository, memoryLibrary } from './fakeReader';
+import { FakeReader, MemoryNoteRepository, fakeApi, memoryLibrary, readerMe } from './fakeReader';
 
 vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async () => 'a'.repeat(64)) }));
 
@@ -60,7 +60,14 @@ describe('margin notes', () => {
   async function openBook() {
     const user = userEvent.setup();
     render(
-      <App createReader={() => reader} noteRepository={repository} library={memoryLibrary()} />,
+      <App
+        api={fakeApi()}
+        me={readerMe}
+        onSignedOut={() => undefined}
+        createReader={() => reader}
+        noteRepository={repository}
+        library={memoryLibrary()}
+      />,
     );
     await user.upload(
       screen.getByLabelText('EPUB file'),
@@ -102,7 +109,7 @@ describe('margin notes', () => {
       quote: 'A quote',
       prefix: 'p',
       body: 'Lovely line',
-      pseudonym: 'You',
+      pseudonym: 'Reader One',
     });
     expect(reader.setHighlights).toHaveBeenLastCalledWith([
       { id: repository.notes[0]!.id, cfiRange: 'cfi-a' },

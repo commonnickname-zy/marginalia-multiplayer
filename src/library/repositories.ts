@@ -1,12 +1,32 @@
 import type { LocalBook, LocalPreferences, ShelfBook } from '../domain/types';
 import { lazyMarginaliaDb } from '../storage/db';
 
-/** Shelf metadata. Independent of whether this device holds the file. */
-export interface ShelfRepository {
+/** What the shared shelf needs to create an entry; the server assigns the id and timestamp. */
+export interface NewShelfBook {
+  title: string;
+  author?: string;
+  fileSha256: string;
+}
+
+export interface ShelfListing {
   /** Oldest first. */
-  list(): Promise<ShelfBook[]>;
-  /** Rejects if an entry with the same file hash already exists. */
-  add(book: ShelfBook): Promise<void>;
+  books: ShelfBook[];
+  /** True when the shared shelf could not be reached and these are the last copies seen here. */
+  offline: boolean;
+}
+
+/** Shared shelf metadata. Independent of whether this device holds the file. */
+export interface ShelfRepository {
+  list(): Promise<ShelfListing>;
+  /** Returns the existing entry if the shelf already has a book with this file hash. */
+  add(book: NewShelfBook): Promise<ShelfBook>;
+}
+
+/** Device-local copy of the shared shelf, so previously seen books stay readable offline. */
+export interface ShelfCache {
+  read(): Promise<ShelfBook[]>;
+  replaceAll(books: ShelfBook[]): Promise<void>;
+  clear(): Promise<void>;
 }
 
 /** EPUB blobs held on this device, keyed by file hash. */
@@ -24,20 +44,27 @@ export interface PreferencesRepository {
   put(preferences: LocalPreferences): Promise<void>;
 }
 
-export class IndexedDbShelfRepository implements ShelfRepository {
+export class IndexedDbShelfCache implements ShelfCache {
   private readonly db: ReturnType<typeof lazyMarginaliaDb>;
 
   constructor(databaseName?: string) {
     this.db = lazyMarginaliaDb(databaseName);
   }
 
-  async list(): Promise<ShelfBook[]> {
+  async read(): Promise<ShelfBook[]> {
     const books = await (await this.db()).getAll('shelf');
     return books.sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id));
   }
 
-  async add(book: ShelfBook): Promise<void> {
-    await (await this.db()).add('shelf', book);
+  async replaceAll(books: ShelfBook[]): Promise<void> {
+    const tx = (await this.db()).transaction('shelf', 'readwrite');
+    await tx.store.clear();
+    await Promise.all(books.map((book) => tx.store.put(book)));
+    await tx.done;
+  }
+
+  async clear(): Promise<void> {
+    await (await this.db()).clear('shelf');
   }
 }
 

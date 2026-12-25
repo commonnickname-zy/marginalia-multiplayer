@@ -9,9 +9,13 @@ import type {
 import type { NoteRepository } from '../src/annotations/noteRepository';
 import type {
   LocalBookRepository,
+  NewShelfBook,
   PreferencesRepository,
+  ShelfListing,
   ShelfRepository,
 } from '../src/library/repositories';
+import type { MeResponse } from '../shared/api';
+import type { ApiClient } from '../src/api/client';
 import type {
   AnchorMeasurement,
   ReaderAdapter,
@@ -107,14 +111,31 @@ export class MemoryNoteRepository implements NoteRepository {
 
 export class MemoryShelfRepository implements ShelfRepository {
   books: ShelfBook[] = [];
+  offline = false;
+  failNextAdd: Error | null = null;
 
-  async list(): Promise<ShelfBook[]> {
-    return [...this.books];
+  async list(): Promise<ShelfListing> {
+    return { books: [...this.books], offline: this.offline };
   }
 
-  async add(book: ShelfBook): Promise<void> {
-    if (this.books.some((b) => b.fileSha256 === book.fileSha256)) throw new Error('duplicate');
+  async add(input: NewShelfBook): Promise<ShelfBook> {
+    if (this.failNextAdd) {
+      const error = this.failNextAdd;
+      this.failNextAdd = null;
+      throw error;
+    }
+    // Like the server: one entry per file hash.
+    const existing = this.books.find((b) => b.fileSha256 === input.fileSha256);
+    if (existing) return existing;
+    const book: ShelfBook = {
+      id: crypto.randomUUID(),
+      title: input.title,
+      ...(input.author ? { author: input.author } : {}),
+      fileSha256: input.fileSha256,
+      addedAt: new Date().toISOString(),
+    };
     this.books.push(book);
+    return book;
   }
 }
 
@@ -163,3 +184,33 @@ export function memoryLibrary() {
   };
 }
 export type MemoryLibrary = ReturnType<typeof memoryLibrary>;
+
+export const readerMe: MeResponse = {
+  member: { id: 'member-1', pseudonym: 'Reader One', role: 'member' },
+  library: { id: 'library-1', name: 'Test Library', createdAt: '2030-01-01T00:00:00.000Z' },
+};
+
+export const ownerMe: MeResponse = {
+  member: { id: 'owner-1', pseudonym: 'Hostess', role: 'owner' },
+  library: readerMe.library,
+};
+
+/** An API client whose every call resolves to something harmless unless a test overrides it. */
+export function fakeApi(me: MeResponse = readerMe) {
+  return {
+    me: vi.fn<ApiClient['me']>(async () => me),
+    redeemInvitation: vi.fn<ApiClient['redeemInvitation']>(async () => me),
+    logout: vi.fn<ApiClient['logout']>(async () => undefined),
+    listBooks: vi.fn<ApiClient['listBooks']>(async () => []),
+    addBook: vi.fn<ApiClient['addBook']>(async () => {
+      throw new Error('addBook was not expected');
+    }),
+    createInvitation: vi.fn<ApiClient['createInvitation']>(async () => ({
+      id: 'invitation-1',
+      token: 'T'.repeat(43),
+      expiresAt: '2030-01-08T00:00:00.000Z',
+    })),
+    listMembers: vi.fn<ApiClient['listMembers']>(async () => []),
+    revokeMember: vi.fn<ApiClient['revokeMember']>(async () => undefined),
+  } satisfies ApiClient;
+}

@@ -1,0 +1,54 @@
+.join-form,
+.members__invite {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.text-input {
+  width: 100%;
+  max-width: 24rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.members {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.members__head,
+.members__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.members__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members__row {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.members__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+}

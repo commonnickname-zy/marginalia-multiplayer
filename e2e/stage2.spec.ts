@@ -1,11 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
 import {
   CH1_FIRST,
+  apiPaths,
+  epubLeaks,
   fixtureSha256,
   frames,
   importFixture,
   renderedText,
   selectParagraph,
+  watchRequests,
 } from './helpers';
 
 const P1 = 'At the edge of the salt marsh';
@@ -218,10 +222,7 @@ test.describe('passage-aligned local marginalia', () => {
     page,
   }) => {
     const errors = trackErrors(page);
-    const requests: { method: string; url: string; hasBody: boolean }[] = [];
-    page.on('request', (r) =>
-      requests.push({ method: r.method(), url: r.url(), hasBody: r.postData() !== null }),
-    );
+    const requests = watchRequests(page);
     await openBook(page);
 
     await selectParagraph(page, P1);
@@ -260,8 +261,9 @@ test.describe('passage-aligned local marginalia', () => {
     // Notes follow the file hash: the same note is not shown for a different file.
     expect(fixtureSha256).toHaveLength(64);
 
-    expect(requests.filter((r) => r.method !== 'GET' || r.hasBody)).toEqual([]);
-    expect(requests.filter((r) => /\/api\/|\.epub/i.test(r.url))).toEqual([]);
+    // Notes stay local until Stage 5: only shelf metadata ever crosses the network.
+    expect(epubLeaks(requests)).toEqual([]);
+    expect(apiPaths(requests)).toEqual(['/api/books', '/api/me']);
     expect(errors).toEqual([]);
   });
 

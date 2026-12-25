@@ -20,6 +20,51 @@ export async function importFixture(page: Page) {
   await page.getByLabel('EPUB file', { exact: true }).setInputFiles(fixturePath);
 }
 
+export interface SeenRequest {
+  method: string;
+  url: string;
+  bytes: number;
+  contentType: string;
+}
+
+/** Records every request the page makes (including iframes and workers it spawns). */
+export function watchRequests(page: Page): SeenRequest[] {
+  const seen: SeenRequest[] = [];
+  page.on('request', (request) =>
+    seen.push({
+      method: request.method(),
+      url: request.url(),
+      bytes: request.postDataBuffer()?.length ?? 0,
+      contentType: request.headers()['content-type'] ?? '',
+    }),
+  );
+  return seen;
+}
+
+/**
+ * Requests that could carry or fetch EPUB bytes. The only body the app may send is the small JSON
+ * book metadata (title, author, hash) to the library API.
+ */
+export function epubLeaks(seen: SeenRequest[]): SeenRequest[] {
+  return seen.filter((request) => {
+    if (/\.epub/i.test(new URL(request.url).pathname)) return true;
+    if (request.method === 'GET') return false;
+    const { pathname } = new URL(request.url);
+    const isMetadata =
+      request.method === 'POST' &&
+      pathname === '/api/books' &&
+      request.contentType.startsWith('application/json') &&
+      request.bytes <= 1024;
+    return !isMetadata;
+  });
+}
+
+/** Distinct `/api` paths requested; a reader that is only reading should touch just these. */
+export const apiPaths = (seen: SeenRequest[]): string[] =>
+  [
+    ...new Set(seen.map((r) => new URL(r.url).pathname).filter((p) => p.startsWith('/api/'))),
+  ].sort();
+
 /** Reads rendered EPUB iframes from the outer document (iframes are same-origin, scripts-disabled). */
 export const frames = (page: Page) =>
   page.evaluate(() =>

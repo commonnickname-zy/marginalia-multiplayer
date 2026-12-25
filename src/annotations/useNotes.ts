@@ -3,9 +3,6 @@ import type { LocalNote } from '../domain/types';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import type { NoteRepository } from './noteRepository';
 
-/** Placeholder identity until Stage 4 introduces real pseudonyms. */
-export const LOCAL_PSEUDONYM = 'You';
-
 export const MAX_NOTE_LENGTH = 4000;
 
 export interface UseNotes {
@@ -28,8 +25,15 @@ function cleanBody(body: string): string {
   return trimmed;
 }
 
-/** Local notes for the EPUB with this hash; they follow the file hash, not the file name. */
-export function useNotes(fileSha256: string | null, repository: NoteRepository): UseNotes {
+/**
+ * Local notes for the EPUB with this hash; they follow the file hash, not the file name. New notes
+ * are stamped with the signed-in member's pseudonym (still stored only on this device until Stage 5).
+ */
+export function useNotes(
+  fileSha256: string | null,
+  repository: NoteRepository,
+  pseudonym: string,
+): UseNotes {
   const [notes, setNotes] = useState<LocalNote[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -61,7 +65,7 @@ export function useNotes(fileSha256: string | null, repository: NoteRepository):
         quote: selection.quote,
         ...(selection.prefix !== undefined && { prefix: selection.prefix }),
         ...(selection.suffix !== undefined && { suffix: selection.suffix }),
-        pseudonym: LOCAL_PSEUDONYM,
+        pseudonym,
         body: cleanBody(body),
         createdAt: nowIso(),
         replies: [],
@@ -70,20 +74,20 @@ export function useNotes(fileSha256: string | null, repository: NoteRepository):
       setNotes((current) => (current.some((n) => n.id === note.id) ? current : [...current, note]));
       return note;
     },
-    [fileSha256, repository],
+    [fileSha256, repository, pseudonym],
   );
 
   const addReply = useCallback(
     async (noteId: string, body: string) => {
       const updated = await repository.addReply(noteId, {
         id: crypto.randomUUID(),
-        pseudonym: LOCAL_PSEUDONYM,
+        pseudonym,
         body: cleanBody(body),
         createdAt: nowIso(),
       });
       setNotes((current) => current.map((n) => (n.id === updated.id ? updated : n)));
     },
-    [repository],
+    [repository, pseudonym],
   );
 
   return { notes, loadError, addNote, addReply };

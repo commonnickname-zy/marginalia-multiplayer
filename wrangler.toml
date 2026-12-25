@@ -1,0 +1,16 @@
+name = "shared-marginalia"
+main = "worker/index.ts"
+compatibility_date = "2026-04-01"
+
+# The built SPA is served from the same origin as the API. Only /api/* runs the Worker.
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Replace database_id with the id from `wrangler d1 create` when deploying (Stage 6).
+[[d1_databases]]
+binding = "DB"
+database_name = "shared-marginalia"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError } from '../api/client';
 import type { NoteRepository } from '../annotations/noteRepository';
 import { sha256Hex } from '../books/hash';
 import type { ShelfBook } from '../domain/types';
@@ -31,7 +32,9 @@ export type ImportResult = { status: 'imported' } | { status: 'mismatch' };
 export interface Library {
   entries: ShelfEntry[];
   loading: boolean;
-  /** Set when the shelf could not be read from this device. */
+  /** True when the shared shelf could not be reached and the last copy seen here is shown. */
+  offline: boolean;
+  /** Set when the shelf could not be read. */
   error: string | null;
   refresh: () => Promise<void>;
   /** Imports a file, adding a shelf entry if its hash is new, and storing it on this device. */
@@ -44,12 +47,13 @@ export interface Library {
 const fallbackTitle = (file: File) => file.name.replace(/\.epub$/i, '').trim() || 'Untitled book';
 
 const failureMessage = (cause: unknown, fallback: string) =>
-  cause instanceof ReaderError ? cause.message : fallback;
+  cause instanceof ReaderError || cause instanceof ApiError ? cause.message : fallback;
 
 export function useLibrary(services: LibraryServices, notes: NoteRepository): Library {
   const { shelf, localBooks, readMetadata } = services;
   const [entries, setEntries] = useState<ShelfEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
 
@@ -62,7 +66,7 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
 
   const refresh = useCallback(async () => {
     try {
-      const [books, hashes, counts] = await Promise.all([
+      const [listing, hashes, counts] = await Promise.all([
         shelf.list(),
         localBooks.listHashes(),
         notes.countsByBook(),
@@ -70,15 +74,18 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
       const held = new Set(hashes);
       if (!mounted.current) return;
       setEntries(
-        books.map((book) => ({
+        listing.books.map((book) => ({
           book,
           onDevice: held.has(book.fileSha256),
           noteCount: counts[book.fileSha256] ?? 0,
         })),
       );
+      setOffline(listing.offline);
       setError(null);
-    } catch {
-      if (mounted.current) setError('Could not read the shelf stored in this browser.');
+    } catch (cause) {
+      if (mounted.current) {
+        setError(failureMessage(cause, 'Could not read the shelf stored in this browser.'));
+      }
     } finally {
       if (mounted.current) setLoading(false);
     }
@@ -92,20 +99,17 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
     async (file: File): Promise<AddResult> => {
       try {
         const fileSha256 = await sha256Hex(file);
-        const existing = (await shelf.list()).find((b) => b.fileSha256 === fileSha256);
+        const existing = (await shelf.list()).books.find((b) => b.fileSha256 === fileSha256);
         let book = existing;
         let status: 'added' | 'existing' | 'restored' = 'existing';
 
         if (!book) {
           const metadata = await readMetadata(file);
-          book = {
-            id: crypto.randomUUID(),
+          book = await shelf.add({
             title: metadata.title ?? fallbackTitle(file),
             ...(metadata.author ? { author: metadata.author } : {}),
             fileSha256,
-            addedAt: new Date().toISOString(),
-          };
-          await shelf.add(book);
+          });
           status = 'added';
         }
         if (!(await localBooks.get(fileSha256))) {
@@ -153,7 +157,16 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
   );
 
   return useMemo(
-    () => ({ entries, loading, error, refresh, addFromFile, importCopy, removeLocalCopy }),
-    [entries, loading, error, refresh, addFromFile, importCopy, removeLocalCopy],
+    () => ({
+      entries,
+      loading,
+      offline,
+      error,
+      refresh,
+      addFromFile,
+      importCopy,
+      removeLocalCopy,
+    }),
+    [entries, loading, offline, error, refresh, addFromFile, importCopy, removeLocalCopy],
   );
 }

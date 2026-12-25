@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useState } from 'react';
+import { LIMITS, type MemberOverview } from '../../shared/api';
+import { ApiError, type ApiClient } from '../api/client';
+import { Button } from './Button';
+
+const describe = (cause: unknown) =>
+  cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
+
+export interface MembersPanelProps {
+  api: ApiClient;
+  /** The signed-in owner; they cannot be revoked. */
+  selfId: string;
+  onBack: () => void;
+}
+
+/** Owner-only: issue one-use invitations and revoke members. */
+export function MembersPanel({ api, selfId, onBack }: MembersPanelProps) {
+  const [members, setMembers] = useState<MemberOverview[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setMembers(await api.listMembers());
+    } catch (cause) {
+      setError(describe(cause));
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const createInvitation = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api.createInvitation();
+      // The token exists only in this response; the server keeps just its hash.
+      setInvite({
+        url: `${window.location.origin}/join#invite=${created.token}`,
+        expiresAt: created.expiresAt,
+      });
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (member: MemberOverview) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.revokeMember(member.id);
+      setConfirming(null);
+      await load();
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="members" aria-label="Members">
+      <div className="members__head">
+        <h2 className="gate__title">Members</h2>
+        <Button variant="quiet" onClick={onBack}>
+          Back to shelf
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="alert">
+          {error}
+        </p>
+      )}
+
+      <h3>Invite a friend</h3>
+      <p className="muted">
+        Each link works once and expires in {LIMITS.invitationDaysDefault} days. Send it privately;
+        anyone holding it can join.
+      </p>
+      <Button disabled={busy} onClick={() => void createInvitation()}>
+        Create invitation link
+      </Button>
+      {invite && (
+        <div className="members__invite">
+          <label htmlFor="invite-url">Invitation link (shown only now)</label>
+          <input
+            id="invite-url"
+            className="text-input"
+            readOnly
+            value={invite.url}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <p className="muted">Expires {new Date(invite.expiresAt).toLocaleString()}.</p>
+        </div>
+      )}
+
+      <h3>Everyone</h3>
+      {!members ? (
+        !error && <p className="muted">Loading members…</p>
+      ) : (
+        <ul className="members__list">
+          {members.map((member) => (
+            <li key={member.id} className="members__row">
+              <span>
+                <strong>{member.pseudonym}</strong>{' '}
+                <span className="muted">
+                  {member.role === 'owner' ? 'owner' : 'member'}
+                  {member.revokedAt ? ', revoked' : ''}
+                </span>
+              </span>
+              {member.id !== selfId &&
+                !member.revokedAt &&
+                (confirming === member.id ? (
+                  <span className="members__actions">
+                    <Button disabled={busy} onClick={() => void revoke(member)}>
+                      Confirm: revoke {member.pseudonym}
+                    </Button>
+                    <Button variant="quiet" onClick={() => setConfirming(null)}>
+                      Cancel
+                    </Button>
+                  </span>
+                ) : (
+                  <Button variant="quiet" onClick={() => setConfirming(member.id)}>
+                    Revoke {member.pseudonym}
+                  </Button>
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

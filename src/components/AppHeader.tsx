@@ -7,9 +7,11 @@ export interface AppHeaderProps {
   onBackToShelf?: () => void;
   importing: boolean;
   onFile: (file: File) => void;
+  /** Who is signed in. `onMembers` is only provided to the owner. */
+  account?: { pseudonym: string; onMembers?: () => void; onSignOut: () => void };
 }
 
-export function AppHeader({ reading, onBackToShelf, importing, onFile }: AppHeaderProps) {
+export function AppHeader({ reading, onBackToShelf, importing, onFile, account }: AppHeaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <header className="app-header">
@@ -42,6 +44,21 @@ export function AppHeader({ reading, onBackToShelf, importing, onFile }: AppHead
         <Button disabled={importing} onClick={() => fileInputRef.current?.click()}>
           {importing ? 'Reading file…' : 'Add EPUB'}
         </Button>
+        {account && (
+          <span className="account">
+            <span>
+              Signed in as <strong data-testid="account-pseudonym">{account.pseudonym}</strong>
+            </span>
+            {account.onMembers && (
+              <Button variant="quiet" onClick={account.onMembers}>
+                Members
+              </Button>
+            )}
+            <Button variant="quiet" onClick={account.onSignOut}>
+              Sign out
+            </Button>
+          </span>
+        )}
       </div>
     </header>
   );

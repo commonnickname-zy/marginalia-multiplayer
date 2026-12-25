@@ -28,6 +28,7 @@ export interface OpenBookProps {
   localBooks: LocalBookRepository;
   preferencesRepository: PreferencesRepository;
   noteRepository: NoteRepository;
+  pseudonym: string;
   createReader: () => ReaderAdapter;
   onImportCopy: (book: ShelfBook, file: File) => Promise<ImportResult>;
   header: ReactNode;
@@ -43,6 +44,7 @@ export function OpenBook({
   localBooks,
   preferencesRepository,
   noteRepository,
+  pseudonym,
   createReader,
   onImportCopy,
   header,
@@ -91,6 +93,7 @@ export function OpenBook({
         initialCfi={gate.startCfi}
         createReader={createReader}
         noteRepository={noteRepository}
+        pseudonym={pseudonym}
         preferencesRepository={preferencesRepository}
         header={header}
         notice={notice}

@@ -1,12 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
 import {
   CH1_FIRST,
+  epubLeaks,
   fixturePath,
   frames,
   importFixture,
   nestedTocFixturePath,
   renderedText,
   selectParagraph,
+  watchRequests,
 } from './helpers';
 
 const LANTERN = 'The Lantern Index (Synthetic Test Book)';
@@ -168,10 +171,7 @@ test.describe('virtual shelf and durable local books', () => {
   test('adding the same file twice reuses its shelf entry; no EPUB bytes leave the browser', async ({
     page,
   }) => {
-    const posts: string[] = [];
-    page.on('request', (request) => {
-      if (request.method() !== 'GET' || request.postData()) posts.push(request.url());
-    });
+    const requests = watchRequests(page);
     await page.goto('/');
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
@@ -181,6 +181,6 @@ test.describe('virtual shelf and durable local books', () => {
     await backToShelf(page);
 
     await expect(page.getByRole('list', { name: 'Books' }).getByRole('listitem')).toHaveCount(1);
-    expect(posts).toEqual([]);
+    expect(epubLeaks(requests)).toEqual([]);
   });
 });

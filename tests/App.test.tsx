@@ -1,10 +1,19 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../src/api/client';
 import { App } from '../src/app/App';
 import type { LocalNote } from '../src/domain/types';
 import { ReaderError } from '../src/reader/ReaderAdapter';
-import { FakeReader, MemoryNoteRepository, memoryLibrary, type MemoryLibrary } from './fakeReader';
+import {
+  FakeReader,
+  MemoryNoteRepository,
+  fakeApi,
+  memoryLibrary,
+  ownerMe,
+  readerMe,
+  type MemoryLibrary,
+} from './fakeReader';
 
 // The fake hash depends only on the file name, so "same file" and "different edition" are easy to say.
 const fakeHash = (blob: Blob) =>
@@ -22,10 +31,22 @@ function renderApp(
   reader: FakeReader,
   library: MemoryLibrary = memoryLibrary(),
   notes = new MemoryNoteRepository(),
+  me = readerMe,
 ) {
   const user = userEvent.setup();
-  const view = render(<App createReader={() => reader} noteRepository={notes} library={library} />);
-  return { user, library, notes, unmount: view.unmount };
+  const api = fakeApi(me);
+  const onSignedOut = vi.fn();
+  const view = render(
+    <App
+      api={api}
+      me={me}
+      onSignedOut={onSignedOut}
+      createReader={() => reader}
+      noteRepository={notes}
+      library={library}
+    />,
+  );
+  return { user, library, notes, api, onSignedOut, unmount: view.unmount };
 }
 
 async function importBook(reader: FakeReader, name = 'book.epub') {
@@ -306,5 +327,87 @@ describe('App', () => {
         }),
       );
     });
+  });
+});
+
+describe('App: signed-in member and the shared shelf', () => {
+  const seededBook = (library: MemoryLibrary) => {
+    const file = epubFile();
+    const fileSha256 = fakeHash(file);
+    library.shelf.books.push({
+      id: 'b1',
+      title: 'Lantern',
+      fileSha256,
+      addedAt: '2020-01-01T00:00:00.000Z',
+    });
+    library.localBooks.books.set(fileSha256, {
+      fileSha256,
+      epubBlob: file,
+      importedAt: '2020-01-01T00:00:00.000Z',
+    });
+  };
+
+  let reader: FakeReader;
+  beforeEach(() => {
+    reader = new FakeReader();
+  });
+
+  it('shows who is signed in', async () => {
+    renderApp(reader);
+    expect(await screen.findByTestId('account-pseudonym')).toHaveTextContent('Reader One');
+  });
+
+  it('offers Members only to the owner', async () => {
+    const first = renderApp(reader);
+    await screen.findByTestId('account-pseudonym');
+    expect(screen.queryByRole('button', { name: 'Members' })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
+    expect(await screen.findByRole('button', { name: 'Members' })).toBeInTheDocument();
+  });
+
+  it('opens the members panel for the owner', async () => {
+    const { user, api } = renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
+    await user.click(await screen.findByRole('button', { name: 'Members' }));
+    expect(await screen.findByRole('region', { name: 'Members' })).toBeInTheDocument();
+    expect(api.listMembers).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
+    expect(await screen.findByText(/shelf is empty/)).toBeInTheDocument();
+  });
+
+  it('signs out through the server, then hands over to the signed-out screen', async () => {
+    const { user, api, onSignedOut } = renderApp(reader);
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(onSignedOut).toHaveBeenCalledOnce());
+    expect(api.logout).toHaveBeenCalledOnce();
+  });
+
+  it('stays signed in, and says so, if the server could not end the session', async () => {
+    const { user, api, onSignedOut } = renderApp(reader);
+    api.logout.mockRejectedValueOnce(new ApiError(0, 'network', 'Could not reach the server.'));
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByText('Could not reach the server.')).toBeInTheDocument();
+    expect(onSignedOut).not.toHaveBeenCalled();
+  });
+
+  it('shows the cached shelf with an offline notice, and books on this device still open', async () => {
+    const library = memoryLibrary();
+    seededBook(library);
+    library.shelf.offline = true;
+    const { user } = renderApp(reader, library);
+    expect(await screen.findByText(/You are offline/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /Lantern/ }));
+    await user.click(screen.getByRole('button', { name: 'Read' }));
+    expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
+  });
+
+  it('explains a failed add to the shared shelf and keeps no local copy', async () => {
+    const library = memoryLibrary();
+    library.shelf.failNextAdd = new ApiError(0, 'network', 'Could not reach the server.');
+    const { user } = renderApp(reader, library);
+    await user.upload(screen.getByLabelText('EPUB file'), epubFile('new.epub'));
+    expect(await screen.findByText('Could not reach the server.')).toBeInTheDocument();
+    expect(library.localBooks.books.size).toBe(0);
   });
 });

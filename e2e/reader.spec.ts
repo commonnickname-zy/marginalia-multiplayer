@@ -1,18 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import {
   CH1_FIRST,
   CH1_FIRST_PARAGRAPH,
   CH3_TITLE,
+  apiPaths,
+  epubLeaks,
   fixtureSha256,
   frames,
   importFixture,
   nestedTocFixturePath,
   renderedText,
   selectParagraph,
+  watchRequests,
 } from './helpers';
 
 test.describe('local EPUB reader', () => {
-  test('opens a local file with no upload, no API call, and no console errors', async ({
+  test('opens a local file with no EPUB upload, only shelf metadata calls, and no console errors', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -23,17 +26,14 @@ test.describe('local EPUB reader', () => {
         errors.push(message.text());
       }
     });
-    const requests: { method: string; url: string; hasBody: boolean }[] = [];
-    page.on('request', (r) =>
-      requests.push({ method: r.method(), url: r.url(), hasBody: r.postData() !== null }),
-    );
+    const requests = watchRequests(page);
 
     await page.goto('/');
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
 
-    expect(requests.filter((r) => r.method !== 'GET' || r.hasBody)).toEqual([]);
-    expect(requests.filter((r) => /\/api\/|\.epub/i.test(r.url))).toEqual([]);
+    expect(epubLeaks(requests)).toEqual([]);
+    expect(apiPaths(requests)).toEqual(['/api/books', '/api/me']);
     const foreign = requests.filter((r) => !/^(http:\/\/localhost:5173\/|blob:|data:)/.test(r.url));
     expect(foreign).toEqual([]);
     expect(errors).toEqual([]);

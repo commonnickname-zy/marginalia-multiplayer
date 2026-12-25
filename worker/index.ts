@@ -1,0 +1,61 @@
+import { assertSameOrigin, errorResponse, HttpError, type Clock, type Env } from './http';
+import { addBook, listBooks } from './routes/books';
+import { createInvitation, listMembers, revokeMember } from './routes/members';
+import { getLibrary, getMe, logout, redeemInvitation } from './routes/session';
+
+type Handler = (request: Request, env: Env, clock: Clock, params: string[]) => Promise<Response>;
+
+interface Route {
+  method: 'GET' | 'POST';
+  pattern: RegExp;
+  handler: Handler;
+}
+
+const UUID = '([0-9a-f-]{36})';
+
+const routes: Route[] = [
+  { method: 'POST', pattern: /^\/api\/invitations\/redeem$/, handler: redeemInvitation },
+  { method: 'GET', pattern: /^\/api\/me$/, handler: getMe },
+  { method: 'POST', pattern: /^\/api\/logout$/, handler: logout },
+  { method: 'GET', pattern: /^\/api\/library$/, handler: getLibrary },
+  { method: 'GET', pattern: /^\/api\/books$/, handler: listBooks },
+  { method: 'POST', pattern: /^\/api\/books$/, handler: addBook },
+  { method: 'POST', pattern: /^\/api\/invitations$/, handler: createInvitation },
+  { method: 'GET', pattern: /^\/api\/members$/, handler: listMembers },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/members/${UUID}/revoke$`),
+    handler: (request, env, clock, [id]) => revokeMember(request, env, clock, id ?? ''),
+  },
+];
+
+/** Every /api route requires a valid session except redeeming an invitation. */
+export async function handleRequest(
+  request: Request,
+  env: Env,
+  clock: Clock = () => new Date(),
+): Promise<Response> {
+  try {
+    const { pathname } = new URL(request.url);
+    let pathMatched = false;
+    for (const route of routes) {
+      const match = route.pattern.exec(pathname);
+      if (!match) continue;
+      pathMatched = true;
+      if (route.method !== request.method) continue;
+      if (request.method !== 'GET') assertSameOrigin(request, env);
+      return await route.handler(request, env, clock, match.slice(1));
+    }
+    if (pathMatched) throw new HttpError(405, 'method_not_allowed', 'Method not allowed.');
+    throw new HttpError(404, 'not_found', 'Not found.');
+  } catch (error) {
+    if (error instanceof HttpError) return errorResponse(error);
+    // Log only the error name and message, never request data (it may carry tokens).
+    console.error('Unhandled error', error instanceof Error ? error.message : 'unknown');
+    return errorResponse(new HttpError(500, 'internal', 'Something went wrong.'));
+  }
+}
+
+export default {
+  fetch: (request: Request, env: Env): Promise<Response> => handleRequest(request, env),
+};

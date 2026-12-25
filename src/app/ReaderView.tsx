@@ -19,6 +19,8 @@ export interface ReaderViewProps {
   initialCfi: string | undefined;
   createReader: () => ReaderAdapter;
   noteRepository: NoteRepository;
+  /** The signed-in member's pseudonym, stamped on new notes. */
+  pseudonym: string;
   preferencesRepository: PreferencesRepository;
   header: ReactNode;
   notice: string | null;
@@ -32,13 +34,14 @@ export function ReaderView({
   initialCfi,
   createReader,
   noteRepository,
+  pseudonym,
   preferencesRepository,
   header,
   notice,
 }: ReaderViewProps) {
   const [preferences, setPreferences] = useState(initialPreferences);
   const reader = useReader(blob, preferences, createReader, initialCfi);
-  const notes = useNotes(book.fileSha256, noteRepository);
+  const notes = useNotes(book.fileSha256, noteRepository, pseudonym);
   usePersistedReading(
     preferencesRepository,
     book.fileSha256,

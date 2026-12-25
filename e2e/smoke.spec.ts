@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { CH1_FIRST, importFixture, renderedText } from './helpers';
 
 test('app opens and renders the reading-room layout', async ({ page }) => {

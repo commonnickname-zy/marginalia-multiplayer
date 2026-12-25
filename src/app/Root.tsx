@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { MeResponse } from '../../shared/api';
+import { createApiClient, isApiError, type ApiClient } from '../api/client';
+import { App, type AppProps } from './App';
+import { clearLocationFragment, readInvitationFromLocation } from './invitationLink';
+import { JoinPage } from './JoinPage';
+
+type Auth =
+  | { status: 'loading' }
+  | { status: 'anonymous' }
+  | { status: 'unreachable'; message: string }
+  | { status: 'ready'; me: MeResponse };
+
+export type RootProps = Partial<Pick<AppProps, 'createReader' | 'noteRepository' | 'library'>> & {
+  /** Defaults to a real client for this origin; tests inject a fake. */
+  api?: ApiClient;
+};
+
+const onJoinRoute = () => window.location.pathname === '/join';
+
+/**
+ * Everything shared sits behind an invitation: the app only renders for a signed-in member. Local
+ * reading data (EPUB copies, positions, typography, notes) is never touched by signing in or out.
+ */
+export function Root({ api: injected, ...appProps }: RootProps) {
+  const [auth, setAuth] = useState<Auth>({ status: 'loading' });
+  const [joining, setJoining] = useState(() => onJoinRoute());
+  const [inviteToken] = useState(() => (onJoinRoute() ? readInvitationFromLocation() : null));
+  const [api] = useState<ApiClient>(
+    () =>
+      injected ?? createApiClient({ onUnauthenticated: () => setAuth({ status: 'anonymous' }) }),
+  );
+
+  const checkSession = useCallback(async () => {
+    try {
+      setAuth({ status: 'ready', me: await api.me() });
+    } catch (cause) {
+      setAuth(
+        isApiError(cause, 'unauthenticated')
+          ? { status: 'anonymous' }
+          : {
+              status: 'unreachable',
+              message: isApiError(cause)
+                ? cause.message
+                : 'Could not check your session. Please try again.',
+            },
+      );
+    }
+  }, [api]);
+
+  useEffect(() => {
+    if (joining) clearLocationFragment();
+    else if (auth.status === 'loading') void checkSession();
+  }, [joining, auth.status, checkSession]);
+
+  if (joining && auth.status !== 'ready') {
+    return (
+      <JoinPage
+        api={api}
+        token={inviteToken}
+        onJoined={(me) => {
+          window.history.replaceState(null, '', '/');
+          setJoining(false);
+          setAuth({ status: 'ready', me });
+        }}
+      />
+    );
+  }
+
+  if (auth.status === 'ready') {
+    return (
+      <App
+        {...appProps}
+        api={api}
+        me={auth.me}
+        onSignedOut={() => setAuth({ status: 'anonymous' })}
+      />
+    );
+  }
+
+  if (auth.status === 'loading') {
+    return (
+      <main className="gate">
+        <p className="muted">Checking your invitation…</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="gate">
+      <h1 className="gate__title">Shared Marginalia</h1>
+      {auth.status === 'unreachable' ? (
+        <>
+          <p role="alert" className="alert">
+            {auth.message}
+          </p>
+          <button type="button" className="btn btn--primary" onClick={() => void checkSession()}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <p>
+          This is a private reading room. You need an invitation link from a member to get in. Open
+          the link you were sent to join.
+        </p>
+      )}
+    </main>
+  );
+}
