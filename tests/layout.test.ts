@@ -29,14 +29,42 @@ describe('layoutPreviews', () => {
     expect(a.placed.map((p) => p.id)).toEqual(['a', 'b']);
   });
 
-  it('keeps items inside the bounds, pulling the last ones up from the bottom edge', () => {
+  it('pulls a crowd at the bottom edge up, but never above the targets it was pushed from', () => {
     const { placed } = layoutPreviews([item('a', 480), item('b', 490)], options);
-    expect(placed.map((p) => p.y)).toEqual([372, 440]);
-    expect(placed.at(-1)!.y + 60).toBeLessThanOrEqual(500);
+    expect(placed.map((p) => p.y)).toEqual([422, 490]);
+    expect(placed[1]!.y).toBeGreaterThanOrEqual(490);
   });
 
-  it('clamps items above the top edge', () => {
-    expect(layoutPreviews([item('a', -40)], options).placed[0]!.y).toBe(0);
+  it('does not clamp a lone item to the edges, so it can be cut off like the text', () => {
+    expect(layoutPreviews([item('a', 480)], options).placed[0]!.y).toBe(480);
+    expect(layoutPreviews([item('a', -40)], options).placed[0]!.y).toBe(-40);
+  });
+
+  it('moves every preview by exactly the scroll distance when nothing is crowded', () => {
+    const targets = [-150, 30, 90, 260, 470];
+    for (let scroll = 0; scroll <= 60; scroll += 7) {
+      const base = layoutPreviews(
+        targets.map((y, i) => item(`n${i}`, y)),
+        options,
+      ).placed;
+      const moved = layoutPreviews(
+        targets.map((y, i) => item(`n${i}`, y - scroll)),
+        options,
+      ).placed;
+      // n1 and n2 push each other (30 and 90 are closer than a preview is tall), so compare gaps.
+      expect(moved[3]!.y - moved[3]!.targetY).toBe(base[3]!.y - base[3]!.targetY);
+      expect(moved[4]!.y).toBe(base[4]!.y - scroll);
+      expect(moved[2]!.y - moved[1]!.y).toBe(base[2]!.y - base[1]!.y);
+    }
+  });
+
+  it('has no jump when a pushed-down neighbour enters from the top edge', () => {
+    // a preview whose first line is one preview-height-plus-gap above the top edge just touches it
+    const above = (y: number) =>
+      layoutPreviews([item('a', y), item('b', 0)], options).placed.map((p) => p.y);
+    expect(above(-68)).toEqual([-68, 0]);
+    const edge = above(-67);
+    expect(edge[1]! - 0).toBeLessThanOrEqual(1);
   });
 
   it('collapses the lowest unpinned items into a stack when they cannot all fit', () => {

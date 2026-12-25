@@ -154,6 +154,35 @@ describe('margin notes', () => {
     await waitFor(() => expect(tops()).toEqual(['410px', '500px']));
   });
 
+  it('slides previews in and out at the edges: mounted while any part is visible, never moved', async () => {
+    repository.notes = [
+      note('top', 'cfi-top'),
+      note('gone', 'cfi-gone'),
+      note('bottom', 'cfi-bottom'),
+      note('below', 'cfi-below'),
+    ];
+    // The surface spans 50..850; a preview is 68 tall.
+    reader.anchorTops.set('cfi-gone', -90); // its preview ends at -22: no visible part
+    reader.anchorTops.set('cfi-top', 0); // 50 px of it are above the surface, 18 visible
+    reader.anchorTops.set('cfi-bottom', 840); // top 10 px visible
+    reader.anchorTops.set('cfi-below', 850); // starts at the edge: not visible
+    await openBook();
+
+    await waitFor(() => expect(tops()).toEqual(['0px', '840px']));
+    expect(document.querySelector('.margin-clip')).toHaveStyle({
+      clipPath: 'inset(50px 0 calc(100% - 850px) 0)',
+    });
+
+    reader.anchorTops.set('cfi-top', 1);
+    reader.anchorTops.set('cfi-bottom', 838);
+    act(() => reader.layoutListener?.());
+    await waitFor(() => expect(tops()).toEqual(['1px', '838px']));
+
+    reader.anchorTops.set('cfi-bottom', 850);
+    act(() => reader.layoutListener?.());
+    await waitFor(() => expect(tops()).toEqual(['1px']));
+  });
+
   it('keeps adjacent previews from overlapping', async () => {
     repository.notes = [note('n1', 'cfi-1'), note('n2', 'cfi-2')];
     reader.anchorTops.set('cfi-1', 300);

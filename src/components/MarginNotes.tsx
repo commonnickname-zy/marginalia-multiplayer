@@ -16,6 +16,8 @@ export const PREVIEW_HEIGHT = 68;
 const ACTION_HEIGHT = 36;
 const STACK_HEIGHT = 36;
 const GAP = 8;
+// Previews of passages this far above the surface still reach into it (and push others around).
+const REACH_ABOVE = 3 * (PREVIEW_HEIGHT + GAP);
 // Sorts after every note id (UUIDs), so on a tie the transient action never displaces a note.
 const SELECTION_ID = '~selection';
 const CONNECTOR_X = 14;
@@ -76,6 +78,7 @@ export function MarginNotes({
     hostRef,
     layerRef,
     requests,
+    REACH_ABOVE,
   );
   const threadById = useMemo(
     () => new Map(threads.map((thread) => [thread.id, thread])),
@@ -144,80 +147,89 @@ export function MarginNotes({
         </p>
       )}
 
-      <svg className="margin-connectors" aria-hidden="true">
-        {layout.placed
-          .filter((item) => item.displaced)
-          .map((item) => (
-            <line
-              key={item.id}
-              x1={0}
-              y1={item.targetY + 10}
-              x2={CONNECTOR_X}
-              y2={item.y + item.height / 2}
-            />
-          ))}
-      </svg>
+      <div
+        className="margin-clip"
+        style={{ clipPath: `inset(${minY}px 0 calc(100% - ${maxY}px) 0)` }}
+      >
+        <svg className="margin-connectors" aria-hidden="true">
+          {layout.placed
+            .filter((item) => item.displaced)
+            .map((item) => (
+              <line
+                key={item.id}
+                x1={0}
+                y1={item.targetY + 10}
+                x2={CONNECTOR_X}
+                y2={item.y + item.height / 2}
+              />
+            ))}
+        </svg>
 
-      {layout.placed.map((item) => {
-        const style = { top: item.y, height: item.height };
-        if (item.id === SELECTION_ID) {
-          return selection ? (
+        {layout.placed.map((item) => {
+          // A preview with no visible part is not mounted (it would be an invisible tab stop).
+          if (item.y + item.height <= minY || item.y >= maxY) return null;
+          const style = { top: item.y, height: item.height };
+          if (item.id === SELECTION_ID) {
+            return selection ? (
+              <button
+                key={item.id}
+                type="button"
+                className="margin-action"
+                style={style}
+                onClick={(event) => open({ kind: 'compose', selection }, event.currentTarget)}
+              >
+                Add note
+              </button>
+            ) : null;
+          }
+          const thread = threadById.get(item.id);
+          const lead = thread ? leadComment(thread) : undefined;
+          if (!thread || !lead) return null;
+          const isOpen = panel?.kind === 'thread' && panel.threadId === thread.id;
+          const replies = replyCount(thread);
+          const meta = [
+            thread.source === 'private' ? 'Private' : null,
+            replies === 0 ? null : replies === 1 ? '1 reply' : `${replies} replies`,
+          ].filter(Boolean);
+          return (
             <button
               key={item.id}
               type="button"
-              className="margin-action"
+              className="margin-preview"
+              data-note-id={thread.id}
+              data-source={thread.source}
+              data-author-color={authorColor(lead.authorKey)}
+              data-displaced={item.displaced}
               style={style}
-              onClick={(event) => open({ kind: 'compose', selection }, event.currentTarget)}
+              aria-haspopup="dialog"
+              aria-expanded={isOpen}
+              onClick={(event) =>
+                open({ kind: 'thread', threadId: thread.id }, event.currentTarget)
+              }
             >
-              Add note
+              <span className="margin-preview__author">{lead.pseudonym}</span>
+              <span className="margin-preview__body">
+                {lead.deleted ? 'This comment was deleted.' : lead.body}
+              </span>
+              {meta.length > 0 && <span className="margin-preview__meta">{meta.join(' · ')}</span>}
             </button>
-          ) : null;
-        }
-        const thread = threadById.get(item.id);
-        const lead = thread ? leadComment(thread) : undefined;
-        if (!thread || !lead) return null;
-        const isOpen = panel?.kind === 'thread' && panel.threadId === thread.id;
-        const replies = replyCount(thread);
-        const meta = [
-          thread.source === 'private' ? 'Private' : null,
-          replies === 0 ? null : replies === 1 ? '1 reply' : `${replies} replies`,
-        ].filter(Boolean);
-        return (
-          <button
-            key={item.id}
-            type="button"
-            className="margin-preview"
-            data-note-id={thread.id}
-            data-source={thread.source}
-            data-author-color={authorColor(lead.authorKey)}
-            data-displaced={item.displaced}
-            style={style}
-            aria-haspopup="dialog"
-            aria-expanded={isOpen}
-            onClick={(event) => open({ kind: 'thread', threadId: thread.id }, event.currentTarget)}
-          >
-            <span className="margin-preview__author">{lead.pseudonym}</span>
-            <span className="margin-preview__body">
-              {lead.deleted ? 'This comment was deleted.' : lead.body}
-            </span>
-            {meta.length > 0 && <span className="margin-preview__meta">{meta.join(' · ')}</span>}
-          </button>
-        );
-      })}
+          );
+        })}
 
-      {layout.overflow.length > 0 && layout.stackY !== null && (
-        <button
-          type="button"
-          className="margin-stack"
-          style={{ top: layout.stackY, height: STACK_HEIGHT }}
-          aria-haspopup="dialog"
-          onClick={(event) =>
-            open({ kind: 'stack', threadIds: layout.overflow }, event.currentTarget)
-          }
-        >
-          {layout.overflow.length} more notes here
-        </button>
-      )}
+        {layout.overflow.length > 0 && layout.stackY !== null && (
+          <button
+            type="button"
+            className="margin-stack"
+            style={{ top: layout.stackY, height: STACK_HEIGHT }}
+            aria-haspopup="dialog"
+            onClick={(event) =>
+              open({ kind: 'stack', threadIds: layout.overflow }, event.currentTarget)
+            }
+          >
+            {layout.overflow.length} more notes here
+          </button>
+        )}
+      </div>
 
       {panel && layerRect && (
         <FloatingPanel

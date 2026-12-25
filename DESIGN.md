@@ -29,7 +29,7 @@
 
 ### Explicitly out of scope for the MVP
 
-Simultaneous co-reading, chat presence, WebSockets, CRDTs, collaborative editing of the EPUB itself, federated/P2P sync, offline queuing of *shared* comments, uploading EPUBs or covers, native apps, mobile/e-ink polish, full-text search, end-to-end encryption, automated account recovery, and public discovery.
+Simultaneous co-reading, chat presence, WebSockets, CRDTs, collaborative editing of the EPUB itself, federated/P2P sync, offline queuing of *shared* comments, uploading EPUBs or covers (thumbnails are added in Stage 6.5), native apps, mobile/e-ink polish, full-text search, end-to-end encryption, automated account recovery, and public discovery.
 
 ## 2. Experience / desktop layout
 
@@ -94,7 +94,7 @@ Use stable IDs (UUIDs or equivalent) and ISO-8601 timestamps on the wire. Databa
 - **Member:** `id`, `libraryId`, `pseudonym`, `role` (`owner` | `member`), `revokedAt?`. Server decides the author from the session, never from a client-supplied member ID.
 - **Invitation:** `id`, `libraryId`, `tokenHash`, `role`, `expiresAt`, `redeemedAt?`, `createdBy`. A one-use invitation grants membership; store only a hash of its random token.
 - **Session:** `id`, `memberId`, `tokenHash`, `expiresAt`, `revokedAt?`, `createdAt`. Credentials are opaque, random, revocable per device/browser.
-- **Book:** `id`, `libraryId`, `title`, `author?`, `description?`, `fileSha256`, `addedBy`, `createdAt`. Unique `(libraryId, fileSha256)`; no EPUB bytes or book covers on server.
+- **Book:** `id`, `libraryId`, `title`, `author?`, `description?`, `fileSha256`, `addedBy`, `createdAt`. Unique `(libraryId, fileSha256)`; no EPUB bytes on server (a small client-extracted thumbnail per book is allowed from Stage 6.5).
 - **Annotation:** `id`, `bookId`, `createdBy`, `cfiRange`, `quote`, `prefix?`, `suffix?`, `createdAt`, `deletedAt?`. One annotation anchors a **thread** to a passage.
 - **Comment:** `id`, `annotationId`, `authorId`, `parentId?`, `body`, `createdAt`, `updatedAt`, `deletedAt?`. Root note and replies are comments; for MVP a flat reply list or one reply level is sufficient.
 - **LocalBook:** `fileSha256`, `epubBlob`, `importedAt`, plus local title/author metadata. Keyed independently from the server-side Book ID; local mapping uses its fingerprint.
@@ -236,6 +236,50 @@ No public `GET /api/books`, no EPUB upload endpoint, no anonymous writing endpoi
 **Acceptance criteria:** Every server route is private by default (checked by a test over the route table); owner creates invites and downloads an export without touching SQL; exported JSON is documented and contains no EPUB bytes; rate limits return `429` with `Retry-After`; the built app, served with its production headers, runs the full reading and note flow with no CSP violations; a hostile EPUB cannot run script or reach another origin; all local checks (lint, type-check, unit, Worker and e2e tests, build) pass; the deploy runbook and recovery checklist exist and `wrangler deploy --dry-run` bundles the Worker.
 
 **Do not:** create Cloudflare resources, deploy, or point anything at a real domain; that is Stage 7.
+
+### Stages 6.1–6.5 — Reading polish before deployment
+
+Requested by the developer after Stage 6. Each is its own stage: build it, verify it, then stop for review. They run before Stage 7 and need no Cloudflare account. Same rules as before: no EPUB bytes on the server, shared data stays invitation-only, user text is rendered as plain text.
+
+#### Stage 6.1 — Margin previews that slide like the text
+
+**Build:** Previews move with the text at every scroll position, including partly in and out of view, instead of appearing and disappearing whole. A preview whose passage is scrolling off the top or bottom is clipped by the edge of the margin (and keeps its position relative to the passage), exactly as the text is clipped. Previews of passages in chapters that are not currently rendered must not pop in either; they enter from the edge in step with the text.
+
+**Acceptance criteria:** While scrolling slowly in both directions, a preview's vertical offset from its passage stays constant (within a pixel) until the passage is fully off screen, and a preview straddling the margin edge is partly visible; no preview mounts or unmounts while any part of it is on screen; collisions between adjacent previews still resolve without overlap; keyboard focus and the open floating thread are unaffected. Verified by an e2e test that samples the preview/passage offset across a scroll, and by unit tests of the layout.
+
+**Do not:** animate positions with timers or CSS transitions that lag behind the scroll.
+
+#### Stage 6.2 — Overview strip (minimap)
+
+**Build:** A narrow strip at the right edge of the reading surface that represents the whole book, like the scroll overview in a code editor: a marker for the current viewport, tick marks for images, and marks for the positions of comments (distinguishable by author colour or at least by count). Click or drag in the strip to jump. Chapters that have not been laid out yet use an estimate (for example, relative text length) that is refined as chapters are measured; the strip must not move the reading position while it refines.
+
+**Acceptance criteria:** The viewport marker tracks scrolling in both directions; image and comment marks sit at (or within a few percent of) their actual relative positions in the book; clicking a mark jumps to that place; the strip works for a book that has never been fully scrolled, and updates when notes arrive or a font-size change reflows the book; no extra network traffic.
+
+**Do not:** render the whole book into the strip as a bitmap, or load every chapter just to measure it if text length is enough.
+
+#### Stage 6.3 — Next and previous comment
+
+**Build:** Controls (and keyboard shortcuts that do not clash with browser and screen-reader keys) to jump to the next or previous comment relative to the current reading position, with a position indicator such as “3 of 12”. The target passage is scrolled to a comfortable place, its preview is emphasised briefly, and the floating thread may open on request. Order is document order (spine position, then CFI).
+
+**Acceptance criteria:** From any position, next/previous reach every note exactly once in document order, wrapping or stopping at the ends as documented; works across chapters that are not currently rendered; shared and local notes are both included; the jump does not drift as neighbouring chapters load.
+
+#### Stage 6.4 — Search
+
+**Build:** Search the book text and the comments, entirely on the device. Book text is searched in the locally stored EPUB (chapter by chapter, with progress and cancellation); comments are searched in the notes already loaded (quote, comment text, pseudonym). Results show an excerpt with the match highlighted as plain text and jump to the place (CFI range), briefly highlighting it. Search terms are not sent to the server.
+
+**Acceptance criteria:** A phrase that occurs in an unopened chapter is found and the jump lands on it; matches in comments open or focus the right thread; no results and no book copy are clear states; very large books stay responsive (work is chunked and cancellable); the browser's own find is not hijacked without an explicit shortcut.
+
+**Do not:** build a server-side index or send EPUB text anywhere.
+
+#### Stage 6.5 — Shared book thumbnails
+
+**Deviation from the original scope (approved by the developer):** the MVP excluded hosted covers. This stage adds them, narrowly. The server may store a small thumbnail per book, never the EPUB.
+
+**Build:** When a reader adds or opens a book and the server has no thumbnail for it, the client extracts the cover from the local EPUB, shrinks and re-encodes it (small, about 240 px wide, a few tens of kilobytes) and uploads that image only. The server stores it with the book (first upload wins; separate table so shelf listings stay light) and serves it to authenticated library members only. The shelf shows the thumbnail to everyone; for a reader without a local copy it appears greyed out (with the “Import your copy” affordance), and in full colour once their copy is verified. Books without a cover keep the text/graphic placeholder.
+
+**Acceptance criteria:** The upload is a validated image (type and size limits, no SVG, server-side magic-byte check), the member must be signed in, requests are rate limited, and responses carry `nosniff` and private caching; anonymous requests get `401`; the EPUB itself is never in any request (audited by the existing network test); a second member sees the thumbnail without holding the book, greyed out; after importing the matching copy it is shown normally; the export and `docs/OPERATIONS.md` state what is stored.
+
+**Do not:** upload anything but the shrunken image, fetch covers from third parties, or accept an image that is not derived from the book's own cover.
 
 ### Stage 7 — Deployment and live acceptance
 

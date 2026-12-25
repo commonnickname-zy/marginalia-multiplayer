@@ -13,6 +13,12 @@
   inset: 0;
 }
 
+/* Previews slide in and out with the text: whatever sticks out of the reading surface is cut off. */
+.margin-clip {
+  position: absolute;
+  inset: 0;
+}
+
 .margin-warning {
   position: absolute;
   top: 0;

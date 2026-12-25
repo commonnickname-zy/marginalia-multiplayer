@@ -106,10 +106,12 @@ async function addNoteOnParagraph(page: Page, prefix: string, body: string) {
 
 type PassageState = 'aligned' | 'hidden' | 'edge' | string;
 
+const PREVIEW_HEIGHT = 68; // keep in step with MarginNotes
+
 /**
- * Compares the preview with the passage: aligned within 2px when the passage's first line is in
- * the reading surface, absent when it is scrolled out. Near the bottom edge the preview may be
- * clamped, so that state is reported separately.
+ * Compares the preview with the passage: aligned within 2px while any part of the preview is in
+ * the reading surface, absent once none of it is. Within 3px of either edge the preview may be
+ * mounted or not, so that state is reported separately.
  */
 async function passageState(page: Page, prefix: string, body: string): Promise<PassageState> {
   // One evaluate so the passage, the host and the preview are read from the same frame of layout.
@@ -143,9 +145,12 @@ async function passageState(page: Page, prefix: string, body: string): Promise<P
   );
   const count = s.previews.length;
   if (s.top === null) return count === 0 ? 'hidden' : 'preview-without-rendered-passage';
-  const inside = s.top >= s.hostTop && s.top < s.hostBottom;
-  if (!inside) return count === 0 ? 'hidden' : `preview-for-offscreen-passage(${s.top})`;
-  if (s.top > s.hostBottom - 80) return 'edge';
+  const clearOfEdge = 3;
+  const outside =
+    s.top + PREVIEW_HEIGHT <= s.hostTop - clearOfEdge || s.top >= s.hostBottom + clearOfEdge;
+  if (outside) return count === 0 ? 'hidden' : `preview-for-offscreen-passage(${s.top})`;
+  const visibleSpan = Math.min(s.top + PREVIEW_HEIGHT, s.hostBottom) - Math.max(s.top, s.hostTop);
+  if (visibleSpan < clearOfEdge) return 'edge';
   if (count !== 1) return `missing-preview(${s.top})`;
   const delta = Math.abs(s.previews[0]! - s.top);
   return delta <= 2 ? 'aligned' : `off-by-${delta.toFixed(1)}`;
@@ -184,7 +189,7 @@ const tiles = (page: Page, selector: string): Promise<Tile[]> =>
     }),
   );
 
-/** Previews (and the overflow stack) never overlap each other, the text column, or the edges. */
+/** Previews (and the overflow stack) never overlap each other or the text column. */
 async function expectCleanMargin(page: Page) {
   const host = await hostBox(page);
   const all = [...(await tiles(page, '.margin-preview, .margin-stack'))].sort((a, b) => a.y - b.y);
@@ -192,10 +197,13 @@ async function expectCleanMargin(page: Page) {
     expect(tile.x, `${tile.text} starts right of the text column`).toBeGreaterThanOrEqual(
       host.x + host.width - 0.5,
     );
-    expect(tile.y, `${tile.text} below the top edge`).toBeGreaterThanOrEqual(host.y - 0.5);
-    expect(tile.y + tile.height, `${tile.text} above the bottom edge`).toBeLessThanOrEqual(
-      host.y + host.height + 0.5,
-    );
+    // Previews may stick out of the surface (they are cut off); the stack is always reachable.
+    if (tile.text.includes('more notes here')) {
+      expect(tile.y, `${tile.text} below the top edge`).toBeGreaterThanOrEqual(host.y - 0.5);
+      expect(tile.y + tile.height, `${tile.text} above the bottom edge`).toBeLessThanOrEqual(
+        host.y + host.height + 0.5,
+      );
+    }
     const next = all[i + 1];
     if (next) {
       expect(next.y, `${next.text} clear of ${tile.text}`).toBeGreaterThanOrEqual(
@@ -324,6 +332,47 @@ test.describe('passage-aligned local marginalia', () => {
       expect(errors).toEqual([]);
     });
   }
+
+  test('a preview slides out of the margin with its passage, cut off at the edge', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const errors = trackErrors(page);
+    await openBook(page);
+    await addNoteOnParagraph(page, P1, 'Sliding note');
+
+    const nudge = (dy: number) =>
+      page.evaluate((d) => {
+        (document.querySelector('.epub-container') as HTMLElement).scrollTop += d;
+      }, dy);
+    const verdict = async () => {
+      const state = await passageState(page, P1, 'Sliding note');
+      return state === 'aligned' || state === 'hidden' || state === 'edge' ? 'ok' : state;
+    };
+    const cutOff = async () => {
+      const host = await hostBox(page);
+      const [tile] = await tiles(page, '.margin-preview');
+      return (
+        tile !== undefined &&
+        (tile.y < host.y - 1 || tile.y + tile.height > host.y + host.height + 1)
+      );
+    };
+
+    let partial = 0;
+    for (const direction of [1, -1]) {
+      for (let step = 0; step < 40; step += 1) {
+        await nudge(direction * 12);
+        await expect.poll(verdict).toBe('ok');
+        if (await cutOff()) partial += 1;
+        const top = await passageTop(page, P1);
+        const host = await hostBox(page);
+        if (direction === 1 && top !== null && top + PREVIEW_HEIGHT < host.y - 20) break;
+      }
+    }
+    // Going down the preview was partly cut off for several steps rather than vanishing whole.
+    expect(partial).toBeGreaterThanOrEqual(3);
+    expect(errors).toEqual([]);
+  });
 
   test('adjacent notes never overlap each other or the text', async ({ page }) => {
     test.setTimeout(90_000);

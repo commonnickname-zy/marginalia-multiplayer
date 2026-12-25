@@ -8,6 +8,7 @@ export interface LayoutItem {
 }
 
 export interface LayoutOptions {
+  /** The visible extent. Items are not clamped to it: the caller clips what sticks out. */
   minY: number;
   maxY: number;
   gap: number;
@@ -35,44 +36,54 @@ const byTargetThenId = (a: LayoutItem, b: LayoutItem) =>
   a.targetY - b.targetY || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
- * Deterministic top-to-bottom layout: items stay as close to their targets as possible, never
- * overlap, and stay within [minY, maxY]. If they cannot all fit, the lowest unpinned items are
- * collapsed into an overflow stack that is placed last.
+ * Deterministic top-to-bottom layout. Items sit at their targets and are only pushed down to
+ * avoid overlap, so positions move continuously as the text scrolls and an item that is partly
+ * outside [minY, maxY] is simply cut off. Two things keep a crowd usable: an item that was pushed
+ * never ends up below the bottom edge (nor above its own target), and if the items in view cannot
+ * all fit, the lowest unpinned ones collapse into an overflow stack that is placed last.
  */
 export function layoutPreviews(items: readonly LayoutItem[], options: LayoutOptions): LayoutResult {
   const { minY, maxY, gap, stackHeight } = options;
   const sorted = [...items].sort(byTargetThenId);
   const available = maxY - minY;
+  const inView = (item: LayoutItem) => item.targetY + item.height > minY && item.targetY < maxY;
   const used = (list: readonly { height: number }[]) =>
     list.reduce((sum, item) => sum + item.height, 0) + gap * Math.max(0, list.length - 1);
 
   const kept = [...sorted];
   const overflow: LayoutItem[] = [];
-  while (kept.length > 0) {
-    const stack = overflow.length > 0 ? [...kept, { height: stackHeight }] : kept;
+  for (;;) {
+    const visible = kept.filter(inView);
+    const stack = overflow.length > 0 ? [...visible, { height: stackHeight }] : visible;
     if (used(stack) <= available) break;
     let index = kept.length - 1;
-    while (index >= 0 && kept[index]?.pinned) index -= 1;
+    while (index >= 0 && (!inView(kept[index]!) || kept[index]?.pinned)) index -= 1;
     if (index < 0) break; // only pinned items remain; let them overlap the bounds
     overflow.unshift(...kept.splice(index, 1));
   }
 
-  const tiles = [
-    ...kept.map((item) => ({ item, height: item.height })),
-    ...(overflow.length > 0 ? [{ item: null, height: stackHeight }] : []),
-  ];
+  // The stack tile follows the last item in view, so items further down cannot push it off screen.
+  let lastInView = -1;
+  kept.forEach((item, i) => {
+    if (inView(item)) lastInView = i;
+  });
+  const tiles: { item: LayoutItem | null; height: number }[] = kept.map((item) => ({
+    item,
+    height: item.height,
+  }));
+  if (overflow.length > 0) tiles.splice(lastInView + 1, 0, { item: null, height: stackHeight });
+
   const ys: number[] = [];
-  let cursor = minY;
+  let cursor = Number.NEGATIVE_INFINITY;
   for (const [i, tile] of tiles.entries()) {
-    const target = tile.item ? tile.item.targetY : Number.POSITIVE_INFINITY;
-    ys[i] = Math.max(Math.min(target, maxY), cursor);
+    ys[i] = Math.max(tile.item ? tile.item.targetY : cursor, cursor);
     cursor = (ys[i] ?? cursor) + tile.height + gap;
   }
-  // Pull tiles back up from the bottom edge so the last one ends at or before maxY.
-  let limit = maxY;
+  let limit = Number.POSITIVE_INFINITY;
   for (let i = tiles.length - 1; i >= 0; i -= 1) {
     const tile = tiles[i]!;
-    ys[i] = Math.min(ys[i]!, limit - tile.height);
+    const lowest = tile.item ? Math.max(tile.item.targetY, maxY - tile.height) : maxY - tile.height;
+    ys[i] = Math.min(ys[i]!, lowest, limit - tile.height);
     limit = ys[i]! - gap;
   }
 

@@ -80,7 +80,7 @@ body {
   grid-area: margin;
   position: relative;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip; /* not hidden: focusing a half-visible preview must not scroll the column */
   border-left: 1px solid var(--color-border);
 }
 

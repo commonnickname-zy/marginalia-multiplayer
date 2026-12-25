@@ -32,13 +32,16 @@ function same(a: MarginAnchors, b: MarginAnchors): boolean {
 
 /**
  * Measures `requests` against the reader whenever layout may have changed and returns the ones
- * whose first line is inside the reading surface, in margin-layer coordinates.
+ * whose first line is inside the reading surface, or up to `reachAbove` px above it (a preview is
+ * taller than the line it belongs to, so it is still partly visible there), in margin-layer
+ * coordinates.
  */
 export function useMarginAnchors(
   adapter: ReaderAdapter | null,
   hostRef: RefObject<HTMLElement | null>,
   layerRef: RefObject<HTMLElement | null>,
   requests: readonly AnchorRequest[],
+  reachAbove: number,
 ): MarginAnchors {
   const [state, setState] = useState<MarginAnchors>(EMPTY);
 
@@ -59,7 +62,7 @@ export function useMarginAnchors(
         if (m.status === 'unresolved') unresolved.push(m.id);
         else if (
           m.status === 'placed' &&
-          m.rect.top >= hostRect.top &&
+          m.rect.top >= hostRect.top - reachAbove &&
           m.rect.top < hostRect.bottom
         ) {
           anchors.push({ id: m.id, top: Math.round(m.rect.top - layerTop) });
@@ -85,7 +88,7 @@ export function useMarginAnchors(
       window.removeEventListener('resize', measure);
       observer?.disconnect();
     };
-  }, [adapter, hostRef, layerRef, requests]);
+  }, [adapter, hostRef, layerRef, requests, reachAbove]);
 
   return state;
 }
