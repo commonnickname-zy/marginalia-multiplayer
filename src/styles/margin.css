@@ -6,6 +6,54 @@
   cursor: pointer;
 }
 
+/* Overview strip: the whole book, between the chapter list and the reading surface. */
+.overview {
+  grid-area: overview;
+  position: relative;
+  min-height: 0;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.overview__viewport {
+  position: absolute;
+  right: 0;
+  left: 0;
+  min-height: 8px;
+  background: rgb(43 38 32 / 0.2);
+  border-top: 1px solid rgb(43 38 32 / 0.5);
+  border-bottom: 1px solid rgb(43 38 32 / 0.5);
+  pointer-events: none;
+}
+
+.overview__image {
+  position: absolute;
+  left: 2px;
+  width: 4px;
+  height: 2px;
+  background: var(--color-ink-muted);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.overview__mark {
+  position: absolute;
+  right: 2px;
+  left: 7px;
+  height: 3px;
+  margin-top: -1px;
+  background: var(--author, var(--color-accent));
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.overview__mark[data-source='private'] {
+  opacity: 0.55;
+}
+
 /* Margin notes: previews are absolutely positioned in a layer that fills the margin column, so
    their coordinates share an origin with the measurements in useMarginAnchors. */
 .margin-layer {

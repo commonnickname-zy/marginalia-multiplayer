@@ -61,6 +61,40 @@ export type AnchorMeasurement =
   | { id: string; status: 'placed'; rect: AnchorRect }
   | { id: string; status: 'unmounted' | 'unresolved' };
 
+/** One chapter's size, measured on its source text. Index is the position in reading order. */
+export interface OutlineSection {
+  index: number;
+  textLength: number;
+  /** Text offset of each image in the chapter, in document order. */
+  imageOffsets: number[];
+}
+
+/** A rendered chapter's place in the scrolling content (px; tops are section-relative). */
+export interface SectionMetrics {
+  index: number;
+  top: number;
+  height: number;
+  /** Only while the chapter's text is mounted. */
+  imageTops?: number[];
+}
+
+export interface ScrollMetrics {
+  scrollTop: number;
+  viewportHeight: number;
+  /** Client-coordinate top of the scrolling viewport. */
+  viewportTop: number;
+  /** Chapters that have been laid out, in reading order. */
+  sections: SectionMetrics[];
+}
+
+/** Where a passage is in the book without rendering it. */
+export interface AnchorLocation {
+  id: string;
+  index: number;
+  /** Text offset of the passage start within its chapter (units of `OutlineSection`). */
+  textOffset: number;
+}
+
 /**
  * The only module boundary allowed to touch EPUB.js internals and iframe DOM.
  */
@@ -90,4 +124,13 @@ export interface ReaderAdapter {
    * chapter mount, reflow, font or width change, and host resize.
    */
   onLayoutChange(listener: () => void): Unsubscribe;
+
+  /** Text size and image positions of every chapter, read from the local copy. Cached. */
+  getOutline(): Promise<OutlineSection[]>;
+  /** Positions of passages by text offset, whether or not their chapter is rendered. */
+  locateAnchors(requests: readonly AnchorRequest[]): Promise<AnchorLocation[]>;
+  /** Null until the book is open. */
+  getScrollMetrics(): ScrollMetrics | null;
+  /** Scrolls so that `fraction` (0..1) of the chapter's height is at the top of the surface. */
+  scrollToSectionFraction(index: number, fraction: number): Promise<void>;
 }

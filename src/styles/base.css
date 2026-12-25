@@ -20,11 +20,13 @@ body {
 .app-shell {
   display: grid;
   height: 100vh;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--margin-width);
+  grid-template-columns:
+    var(--sidebar-width) var(--overview-width)
+    minmax(0, 1fr) var(--margin-width);
   grid-template-rows: auto 1fr;
   grid-template-areas:
-    'header header header'
-    'sidebar reader margin';
+    'header header header header'
+    'sidebar overview reader margin';
 }
 
 .app-header {
@@ -126,6 +128,10 @@ body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'header' 'sidebar' 'reader' 'margin';
     grid-template-rows: auto;
+  }
+
+  .overview {
+    display: none;
   }
 
   .reader-host {

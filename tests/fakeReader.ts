@@ -17,10 +17,13 @@ import type {
 import type { MeResponse } from '../shared/api';
 import type { ApiClient } from '../src/api/client';
 import type {
+  AnchorLocation,
   AnchorMeasurement,
+  OutlineSection,
   ReaderAdapter,
   ReaderLocation,
   ReaderSelection,
+  ScrollMetrics,
   TocEntry,
 } from '../src/reader/ReaderAdapter';
 
@@ -34,6 +37,10 @@ export class FakeReader implements ReaderAdapter {
   anchorTops = new Map<string, number>();
   /** CFIs that are rendered but do not resolve. */
   unresolvedCfis = new Set<string>();
+  outline: OutlineSection[] = [];
+  metrics: ScrollMetrics | null = null;
+  /** Where `locateAnchors` puts each passage, by id. */
+  locations: AnchorLocation[] = [];
 
   open = vi.fn<ReaderAdapter['open']>(async () => {
     if (this.openError) throw this.openError;
@@ -43,6 +50,12 @@ export class FakeReader implements ReaderAdapter {
   getLocation = vi.fn((): ReaderLocation | null => null);
   goToHref = vi.fn<ReaderAdapter['goToHref']>(async () => undefined);
   scrollToCfi = vi.fn<ReaderAdapter['scrollToCfi']>(async () => undefined);
+  getOutline = vi.fn(async () => this.outline);
+  locateAnchors = vi.fn<ReaderAdapter['locateAnchors']>(async (requests) =>
+    this.locations.filter((l) => requests.some((r) => r.id === l.id)),
+  );
+  getScrollMetrics = vi.fn((): ScrollMetrics | null => this.metrics);
+  scrollToSectionFraction = vi.fn<ReaderAdapter['scrollToSectionFraction']>(async () => undefined);
   setPreferences = vi.fn();
   clearSelection = vi.fn();
   setHighlights = vi.fn<ReaderAdapter['setHighlights']>();
@@ -62,7 +75,9 @@ export class FakeReader implements ReaderAdapter {
   );
   selectionListener: ((s: ReaderSelection | null) => void) | undefined;
   locationListener: ((l: ReaderLocation) => void) | undefined;
-  layoutListener: (() => void) | undefined;
+  private layoutListeners = new Set<() => void>();
+  /** Stands for a layout change: tells every subscriber. */
+  layoutListener = () => this.layoutListeners.forEach((listener) => listener());
   onSelection = (listener: (s: ReaderSelection | null) => void) => {
     this.selectionListener = listener;
     return () => undefined;
@@ -72,8 +87,8 @@ export class FakeReader implements ReaderAdapter {
     return () => undefined;
   };
   onLayoutChange = (listener: () => void) => {
-    this.layoutListener = listener;
-    return () => undefined;
+    this.layoutListeners.add(listener);
+    return () => void this.layoutListeners.delete(listener);
   };
 }
 

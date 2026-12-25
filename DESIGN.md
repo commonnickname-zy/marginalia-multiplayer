@@ -251,7 +251,7 @@ Requested by the developer after Stage 6. Each is its own stage: build it, verif
 
 #### Stage 6.2 — Overview strip (minimap)
 
-**Build:** A narrow strip at the right edge of the reading surface that represents the whole book, like the scroll overview in a code editor: a marker for the current viewport, tick marks for images, and marks for the positions of comments (distinguishable by author colour or at least by count). Click or drag in the strip to jump. Chapters that have not been laid out yet use an estimate (for example, relative text length) that is refined as chapters are measured; the strip must not move the reading position while it refines.
+**Build:** A narrow strip at the left edge of the reading surface, next to the chapter list (the developer's choice after trying it on the right), that represents the whole book, like the scroll overview in a code editor: a marker for the current viewport, tick marks for images, and marks for the positions of comments (distinguishable by author colour or at least by count). Click or drag in the strip to jump. Chapters that have not been laid out yet use an estimate (for example, relative text length) that is refined as chapters are measured; the strip must not move the reading position while it refines.
 
 **Acceptance criteria:** The viewport marker tracks scrolling in both directions; image and comment marks sit at (or within a few percent of) their actual relative positions in the book; clicking a mark jumps to that place; the strip works for a book that has never been fully scrolled, and updates when notes arrive or a font-size change reflows the book; no extra network traffic.
 

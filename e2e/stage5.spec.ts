@@ -122,7 +122,9 @@ test.describe('shared annotation threads', () => {
     );
     await thread(friend).getByRole('textbox', { name: 'Reply' }).fill('Because it never goes out.');
     await thread(friend).getByRole('button', { name: 'Post reply' }).click();
-    await expect(thread(friend).getByText('Because it never goes out.')).toBeVisible();
+    await expect(
+      thread(friend).locator('.thread__body', { hasText: 'Because it never goes out.' }),
+    ).toBeVisible();
     await friend.keyboard.press('Escape');
 
     // The owner sees it after refreshing, and edits their own note.
@@ -203,7 +205,9 @@ test.describe('shared annotation threads', () => {
     await preview(friend, 'Soon to be deleted').click();
     await thread(friend).getByRole('textbox', { name: 'Reply' }).fill('A reply stays');
     await thread(friend).getByRole('button', { name: 'Post reply' }).click();
-    await expect(thread(friend).getByText('A reply stays')).toBeVisible();
+    await expect(
+      thread(friend).locator('.thread__body', { hasText: 'A reply stays' }),
+    ).toBeVisible();
 
     await refresh(page);
     await preview(page, 'Soon to be deleted').click();

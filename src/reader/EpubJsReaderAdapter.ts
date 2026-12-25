@@ -1,19 +1,23 @@
-import { Book, type Contents, type Rendition } from 'epubjs';
+import { Book, EpubCFI, type Contents, type Rendition } from 'epubjs';
 import {
   ReaderError,
+  type AnchorLocation,
   type AnchorMeasurement,
   type AnchorRect,
   type AnchorRequest,
   type OpenOptions,
+  type OutlineSection,
   type ReaderAdapter,
   type ReaderLocation,
   type ReaderPreferences,
   type ReaderSelection,
+  type ScrollMetrics,
   type TocEntry,
   type Unsubscribe,
 } from './ReaderAdapter';
 import { spineStepOf } from './cfiSection';
 import { injectHeadStyle } from './injectHeadStyle';
+import { parseSection, scanSection, textOffsetOfRangeStart } from './sectionScan';
 import { describeRange } from './selectionContext';
 import { flattenToc } from './toc';
 import { resolveTocHref } from './tocHref';
@@ -94,12 +98,24 @@ interface Session {
   checkAgain: boolean;
   /** Identifies the latest typography change, whose position hold supersedes earlier ones. */
   holdToken: number;
+  outline?: Promise<OutlineSection[]>;
+}
+
+/** The parts of an EPUB.js chapter view that this adapter touches. */
+interface ChapterView {
+  element: HTMLElement;
+  section: { index: number };
+  displayed?: boolean;
+  contents?: Contents;
 }
 
 /** The parts of EPUB.js's untyped continuous view manager that this adapter touches. */
 interface ContinuousManager {
   container?: HTMLElement;
-  views?: { find(section: unknown): { element: HTMLElement } | undefined };
+  views?: {
+    find(section: unknown): { element: HTMLElement } | undefined;
+    all(): ChapterView[];
+  };
   trim?: () => Promise<void>;
   check?: () => Promise<unknown>;
   scrollTop?: number;
@@ -360,7 +376,9 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   }
 
   async scrollToCfi(cfi: string): Promise<void> {
+    const session = this.requireSession();
     await this.requireRendition().display(cfi);
+    await this.alignToCfi(session, cfi);
   }
 
   /**
@@ -401,7 +419,13 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       const anchor =
         start.nodeType === Node.ELEMENT_NODE ? (start as Element) : start.parentElement;
       if (!anchor) return;
-      const target = view.element.offsetTop + anchor.getBoundingClientRect().top;
+      // A passage (unlike a saved position) lands a quarter down, so it and its context show.
+      const line = range.collapsed ? undefined : range.getClientRects()[0];
+      const wanted = line
+        ? view.element.offsetTop + line.top - manager.container.clientHeight / 4
+        : view.element.offsetTop + anchor.getBoundingClientRect().top;
+      const limit = manager.container.scrollHeight - manager.container.clientHeight;
+      const target = Math.max(0, Math.min(wanted, limit));
       if (Math.abs(manager.container.scrollTop - target) > 1) {
         manager.container.scrollTop = target;
         lastSet = manager.container.scrollTop;
@@ -459,6 +483,112 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   onLayoutChange(listener: () => void): Unsubscribe {
     this.layoutListeners.add(listener);
     return () => this.layoutListeners.delete(listener);
+  }
+
+  getOutline(): Promise<OutlineSection[]> {
+    const session = this.requireSession();
+    session.outline ??= this.scanBook(session);
+    return session.outline;
+  }
+
+  /** Reads every chapter's source from the local archive, yielding between chapters. */
+  private async scanBook(session: Session): Promise<OutlineSection[]> {
+    const outline: OutlineSection[] = [];
+    const sections: { index: number; url: string }[] = [];
+    session.book.spine.each((section: { index: number; url: string; linear: boolean }) => {
+      // Non-linear chapters are not part of the scrolled flow.
+      if (section.linear !== false) sections.push(section);
+    });
+    for (const section of sections) {
+      if (session.cancelled) break;
+      let scan = { textLength: 0, imageOffsets: [] as number[] };
+      try {
+        // The archive resolves to undefined for a file that is not in it.
+        const source = (await session.book.archive.getText(section.url)) as string | undefined;
+        if (source) scan = scanSection(parseSection(source));
+      } catch {
+        // An unreadable chapter counts as empty; the overview only estimates.
+      }
+      outline.push({ index: section.index, ...scan });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return outline;
+  }
+
+  async locateAnchors(requests: readonly AnchorRequest[]): Promise<AnchorLocation[]> {
+    const session = this.requireSession();
+    const located: AnchorLocation[] = [];
+    const documents = new Map<number, Document | null>();
+    for (const { id, cfiRange } of requests) {
+      const step = spineStepOf(cfiRange);
+      if (step === null || session.cancelled) continue;
+      const index = step / 2 - 1;
+      const section = session.book.spine.get(index) as { url: string } | null;
+      if (!section) continue;
+      let doc = documents.get(index);
+      if (doc === undefined) {
+        const source = (await session.book.archive.getText(section.url)) as string | undefined;
+        doc = source ? parseSection(source) : null;
+        documents.set(index, doc);
+      }
+      if (!doc) continue;
+      try {
+        const range = new EpubCFI(cfiRange).toRange(doc);
+        if (range) located.push({ id, index, textOffset: textOffsetOfRangeStart(doc, range) });
+      } catch {
+        // A CFI that does not resolve has no place in the overview.
+      }
+    }
+    return located;
+  }
+
+  getScrollMetrics(): ScrollMetrics | null {
+    const session = this.session;
+    const manager = session && !session.cancelled ? this.managerOf(session) : undefined;
+    const container = manager?.container;
+    const views = manager?.views?.all();
+    if (!container || !views) return null;
+    const sections = views
+      .filter((view) => view.element.offsetHeight > 1)
+      .map((view) => {
+        const frame = view.contents?.window.frameElement as HTMLElement | null | undefined;
+        const imageTops =
+          view.displayed && view.contents && frame
+            ? Array.from(view.contents.document.querySelectorAll('img, image')).map(
+                (image) => image.getBoundingClientRect().top + frame.clientTop,
+              )
+            : undefined;
+        return {
+          index: view.section.index,
+          top: view.element.offsetTop,
+          height: view.element.offsetHeight,
+          ...(imageTops ? { imageTops } : {}),
+        };
+      })
+      .sort((a, b) => a.index - b.index);
+    return {
+      scrollTop: container.scrollTop,
+      viewportHeight: container.clientHeight,
+      viewportTop: container.getBoundingClientRect().top,
+      sections,
+    };
+  }
+
+  async scrollToSectionFraction(index: number, fraction: number): Promise<void> {
+    const session = this.requireSession();
+    const section = session.book.spine.get(index) as { href: string } | null;
+    if (!section) return;
+    const find = () =>
+      this.managerOf(session)
+        ?.views?.all()
+        .find((v) => v.section.index === index);
+    // A chapter that is already laid out is scrolled to directly; EPUB.js loads what comes into view.
+    if (!find() || find()!.element.offsetHeight <= 1) await this.goToHref(section.href);
+    const view = find();
+    const container = this.managerOf(session)?.container;
+    if (!container || !view || session.cancelled) return;
+    container.scrollTop =
+      view.element.offsetTop + Math.max(0, fraction) * view.element.offsetHeight;
   }
 
   /** EPUB.js types getContents() as a single Contents; it returns an array. */

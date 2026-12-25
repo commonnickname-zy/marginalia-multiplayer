@@ -12,6 +12,7 @@ import { SharedNotesPanel } from '../components/SharedNotesPanel';
 import { SelectionPanel } from '../components/SelectionPanel';
 import { TocList } from '../components/TocList';
 import { TypographyControls } from '../components/TypographyControls';
+import { OverviewStrip } from '../overview/OverviewStrip';
 import type { ShelfBook } from '../domain/types';
 import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
@@ -158,6 +159,8 @@ export function ReaderView({
           onDelete={(_thread, comment) => shared.removeComment(comment.id)}
         />
       </aside>
+
+      <OverviewStrip adapter={reader.adapter} ready={reader.status === 'ready'} threads={threads} />
     </div>
   );
 }
