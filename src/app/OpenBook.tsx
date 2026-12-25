@@ -35,6 +35,8 @@ export interface OpenBookProps {
   me: MeResponse;
   createReader: () => ReaderAdapter;
   onImportCopy: (book: ShelfBook, file: File) => Promise<ImportResult>;
+  /** Told about the copy once its hash has been checked. */
+  onLocalCopy: (book: ShelfBook, epub: Blob) => Promise<void>;
   header: HeaderRenderer;
   notice: string | null;
 }
@@ -52,6 +54,7 @@ export function OpenBook({
   me,
   createReader,
   onImportCopy,
+  onLocalCopy,
   header,
   notice,
 }: OpenBookProps) {
@@ -87,6 +90,11 @@ export function OpenBook({
       cancelled = true;
     };
   }, [fileSha256, attempt, localBooks, preferencesRepository]);
+
+  const verified = gate.status === 'ready' && gate.fileSha256 === fileSha256 ? gate.blob : null;
+  useEffect(() => {
+    if (verified) void onLocalCopy(book, verified);
+  }, [verified, book, onLocalCopy]);
 
   if (gate.status === 'ready' && gate.fileSha256 === fileSha256) {
     return (

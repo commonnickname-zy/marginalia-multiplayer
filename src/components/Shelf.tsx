@@ -22,7 +22,8 @@ export function Shelf({ entries, loading, onRead, onImportCopy, onRemoveCopy }: 
     return (
       <p className="reader-empty">
         The shelf is empty. Choose an EPUB with “Add EPUB”. The file stays in this browser and is
-        never uploaded.
+        never uploaded; only its title, author, fingerprint and a small picture of its cover are
+        shared with the group.
       </p>
     );
   }
@@ -38,7 +39,7 @@ export function Shelf({ entries, loading, onRead, onImportCopy, onRemoveCopy }: 
               aria-pressed={book.id === selectedId}
               onClick={() => setSelectedId(book.id)}
             >
-              <BookCover title={book.title} fileSha256={book.fileSha256} />
+              <BookCover book={book} onDevice={onDevice} />
               <span className="book-card__title">{book.title}</span>
               {book.author && <span className="book-card__author">{book.author}</span>}
               <span className="book-card__meta">

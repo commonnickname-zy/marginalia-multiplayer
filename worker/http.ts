@@ -44,6 +44,15 @@ export function noContent(headers: HeadersInit = {}): Response {
   return response;
 }
 
+/** A member-only picture: the browser may keep it, but must ask again (with the cookie) to use it. */
+export function image(request: Request, bytes: Uint8Array, type: string, etag: string): Response {
+  const headers = { ...BASE_HEADERS, 'Cache-Control': 'private, no-cache', ETag: etag };
+  if (request.headers.get('If-None-Match') === etag) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(bytes, { headers: { ...headers, 'Content-Type': type } });
+}
+
 export function errorResponse(error: HttpError): Response {
   const body: ApiErrorBody = { error: { code: error.code, message: error.message } };
   return json(body, error.status, error.headers);

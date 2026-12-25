@@ -10,6 +10,7 @@ import { addBook, listBooks } from './routes/books';
 import { exportLibrary } from './routes/export';
 import { createInvitation, listMembers, revokeMember } from './routes/members';
 import { getLibrary, getMe, logout, redeemInvitation } from './routes/session';
+import { addThumbnail, getThumbnail } from './routes/thumbnails';
 
 type Handler = (request: Request, env: Env, clock: Clock, params: string[]) => Promise<Response>;
 
@@ -37,6 +38,16 @@ export const routes: Route[] = [
   { method: 'GET', pattern: /^\/api\/library\/export$/, handler: exportLibrary },
   { method: 'GET', pattern: /^\/api\/books$/, handler: listBooks },
   { method: 'POST', pattern: /^\/api\/books$/, handler: addBook },
+  {
+    method: 'GET',
+    pattern: new RegExp(`^/api/books/${UUID}/thumbnail$`),
+    handler: (request, env, clock, [id]) => getThumbnail(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/books/${UUID}/thumbnail$`),
+    handler: (request, env, clock, [id]) => addThumbnail(request, env, clock, id ?? ''),
+  },
   {
     method: 'GET',
     pattern: new RegExp(`^/api/books/${UUID}/annotations$`),

@@ -33,7 +33,20 @@ export interface BookDto {
   addedAt: string;
   /** Shared notes on this book (threads that still have a live comment). */
   noteCount: number;
+  /** Present when the server holds a cover picture for this book. */
+  hasThumbnail?: boolean;
 }
+
+/** The only picture a member may upload: a small JPEG made from the book's own cover. */
+export const THUMBNAIL = {
+  type: 'image/jpeg',
+  maxBytes: 64 * 1024,
+  maxWidth: 240,
+  maxHeight: 480,
+} as const;
+
+export const thumbnailPath = (bookId: string): string =>
+  `/api/books/${encodeURIComponent(bookId)}/thumbnail`;
 
 export interface BooksResponse {
   books: BookDto[];
@@ -78,7 +91,8 @@ export const EXPORT_VERSION = 1;
 
 /**
  * The owner's backup of a library: people, book metadata and every live thread. It holds no EPUB
- * bytes, no invitation or session secrets and no text of deleted comments or threads.
+ * bytes, no cover pictures (it only says which books have one), no invitation or session secrets and
+ * no text of deleted comments or threads.
  */
 export interface LibraryExport {
   format: typeof EXPORT_FORMAT;
@@ -94,6 +108,7 @@ export interface LibraryExport {
     fileSha256: string;
     addedAt: string;
     addedBy: string;
+    thumbnail?: { bytes: number; addedBy: string; addedAt: string };
     annotations: Array<{
       id: string;
       authorId: string;

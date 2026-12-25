@@ -362,3 +362,42 @@ const illustrated = zipSync({
 });
 writeFileSync(resolve(fixturesDir, 'synthetic-illustrated.epub'), illustrated);
 console.log(`Wrote synthetic-illustrated.epub (${illustrated.length} bytes)`);
+
+// A book that declares a cover, for the shared shelf thumbnails.
+const coveredOpf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:uuid:7b0d3a52-5c1e-4f8a-9d64-2e9f1a6c4b17</dc:identifier>
+    <dc:title>The Lantern Index (Covered)</dc:title>
+    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="cover" href="cover.png" media-type="image/png" properties="cover-image" />
+    <item id="text1" href="text1.xhtml" media-type="application/xhtml+xml" />
+  </manifest>
+  <spine>
+    <itemref idref="text1" />
+  </spine>
+</package>
+`;
+const covered = zipSync({
+  mimetype: [strToU8('application/epub+zip'), stored],
+  'META-INF/container.xml': [strToU8(containerXml), deflated],
+  'OEBPS/content.opf': [strToU8(coveredOpf), deflated],
+  'OEBPS/nav.xhtml': [
+    strToU8(
+      xhtml(
+        'Contents',
+        '<nav epub:type="toc" id="toc"><ol><li><a href="text1.xhtml">Only Chapter</a></li></ol></nav>',
+      ),
+    ),
+    deflated,
+  ],
+  'OEBPS/text1.xhtml': [strToU8(textPage('Only Chapter', 'Covered line')), deflated],
+  'OEBPS/cover.png': [solidPng(600, 900, [190, 60, 90]), stored],
+});
+writeFileSync(resolve(fixturesDir, 'synthetic-covered.epub'), covered);
+console.log(`Wrote synthetic-covered.epub (${covered.length} bytes)`);

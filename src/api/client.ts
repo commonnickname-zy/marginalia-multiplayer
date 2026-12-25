@@ -1,3 +1,4 @@
+import { THUMBNAIL, thumbnailPath } from '../../shared/api';
 import type {
   AddBookRequest,
   AddBookResponse,
@@ -44,6 +45,8 @@ export interface ApiClient {
   logout(): Promise<void>;
   listBooks(): Promise<BookDto[]>;
   addBook(book: AddBookRequest): Promise<AddBookResponse>;
+  /** Sends the small cover picture, the only binary the app ever uploads. */
+  uploadThumbnail(bookId: string, picture: Blob): Promise<void>;
   createInvitation(expiresInDays?: number): Promise<CreateInvitationResponse['invitation']>;
   listMembers(): Promise<MemberOverview[]>;
   revokeMember(memberId: string): Promise<void>;
@@ -82,8 +85,11 @@ async function request<T>(
       method,
       // Same-origin only: the session cookie is HttpOnly and never visible to this code.
       credentials: 'same-origin',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? { headers: {} }
+        : body instanceof Uint8Array
+          ? { headers: { 'Content-Type': THUMBNAIL.type }, body }
+          : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError(0, 'network', 'Could not reach the server. Check your connection.');
@@ -130,6 +136,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     logout: () => call<void>('POST', '/api/logout'),
     listBooks: async () => (await call<BooksResponse>('GET', '/api/books')).books,
     addBook: (book) => call<AddBookResponse>('POST', '/api/books', book),
+    uploadThumbnail: async (bookId, picture) =>
+      call<void>('POST', thumbnailPath(bookId), new Uint8Array(await picture.arrayBuffer())),
     createInvitation: async (expiresInDays) =>
       (
         await call<CreateInvitationResponse>(

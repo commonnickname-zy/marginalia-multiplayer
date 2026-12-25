@@ -119,7 +119,7 @@ async function loadThreads(
   }));
 }
 
-async function requireBook(env: Env, principal: Principal, bookId: string): Promise<void> {
+export async function requireBook(env: Env, principal: Principal, bookId: string): Promise<void> {
   const book = await env.DB.prepare('SELECT id FROM book WHERE id = ?1 AND library_id = ?2')
     .bind(bookId, principal.libraryId)
     .first();

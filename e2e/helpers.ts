@@ -13,6 +13,9 @@ export const nestedTocFixturePath = fileURLToPath(
 export const illustratedFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-illustrated.epub', import.meta.url),
 );
+export const coveredFixturePath = fileURLToPath(
+  new URL('./fixtures/synthetic-covered.epub', import.meta.url),
+);
 export const hostileFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-hostile.epub', import.meta.url),
 );
@@ -63,13 +66,16 @@ const allowedWrite = (method: string, pathname: string): number => {
 
 /**
  * Requests that could carry or fetch EPUB bytes. The only bodies the app may send are small JSON
- * documents: book metadata, and note or comment text. Nothing else is written.
+ * documents (book metadata, note or comment text) and one small cover picture per book.
  */
 export function epubLeaks(seen: SeenRequest[]): SeenRequest[] {
   return seen.filter((request) => {
     const { pathname } = new URL(request.url);
     if (/\.epub/i.test(pathname)) return true;
     if (request.method === 'GET' || request.method === 'DELETE') return false;
+    if (request.method === 'POST' && pathname.replace(UUID, ':id') === '/api/books/:id/thumbnail') {
+      return !(request.contentType === 'image/jpeg' && request.bytes <= 64 * 1024);
+    }
     const limit = allowedWrite(request.method, pathname);
     return !(
       limit > 0 &&

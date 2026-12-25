@@ -13,8 +13,9 @@ import {
   IndexedDbShelfCache,
 } from '../library/repositories';
 import { useLibrary, type LibraryServices } from '../library/useLibrary';
+import { createThumbnailSharer } from '../library/thumbnails';
 import { EpubJsReaderAdapter } from '../reader/EpubJsReaderAdapter';
-import { readEpubMetadata } from '../reader/epubMetadata';
+import { readEpubCover, readEpubMetadata } from '../reader/epubMetadata';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { OpenBook } from './OpenBook';
 
@@ -48,6 +49,7 @@ export function App({
     localBooks: new IndexedDbLocalBookRepository(),
     preferences: new IndexedDbPreferencesRepository(),
     readMetadata: readEpubMetadata,
+    shareThumbnail: createThumbnailSharer(api, readEpubCover),
     ...library,
   }));
   const shelf = useLibrary(services, notes);
@@ -136,6 +138,7 @@ export function App({
         me={me}
         createReader={createReader}
         onImportCopy={shelf.importCopy}
+        onLocalCopy={shelf.offerThumbnail}
         header={renderHeader}
         notice={notice}
       />

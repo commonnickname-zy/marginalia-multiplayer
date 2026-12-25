@@ -207,6 +207,7 @@ export function memoryLibrary() {
       title: (blob as File).name.replace(/\.epub$/, ''),
       author: 'A. Writer',
     })),
+    shareThumbnail: vi.fn(async () => false),
   };
 }
 export type MemoryLibrary = ReturnType<typeof memoryLibrary>;
@@ -231,6 +232,7 @@ export function fakeApi(me: MeResponse = readerMe) {
     addBook: vi.fn<ApiClient['addBook']>(async () => {
       throw new Error('addBook was not expected');
     }),
+    uploadThumbnail: vi.fn<ApiClient['uploadThumbnail']>(async () => undefined),
     createInvitation: vi.fn<ApiClient['createInvitation']>(async () => ({
       id: 'invitation-1',
       token: 'T'.repeat(43),

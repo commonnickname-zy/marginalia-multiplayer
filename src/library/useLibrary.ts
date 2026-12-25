@@ -6,6 +6,7 @@ import type { ShelfBook } from '../domain/types';
 import type { EpubMetadata } from '../reader/epubMetadata';
 import { ReaderError } from '../reader/ReaderAdapter';
 import type { LocalBookRepository, PreferencesRepository, ShelfRepository } from './repositories';
+import type { ShareThumbnail } from './thumbnails';
 
 export interface LibraryServices {
   shelf: ShelfRepository;
@@ -13,6 +14,8 @@ export interface LibraryServices {
   preferences: PreferencesRepository;
   /** Rejects if the file is not an openable EPUB. */
   readMetadata: (epub: Blob) => Promise<EpubMetadata>;
+  /** Gives the group a small cover picture for a book that has none yet. */
+  shareThumbnail?: ShareThumbnail;
 }
 
 /** What the shelf knows (metadata) next to what this device holds (content). */
@@ -42,6 +45,8 @@ export interface Library {
   /** Stores a copy for an existing entry, only if the file's hash is exactly the entry's. */
   importCopy: (book: ShelfBook, file: Blob) => Promise<ImportResult>;
   removeLocalCopy: (book: ShelfBook) => Promise<void>;
+  /** Call with a verified local copy. Shares its cover if the server has none. */
+  offerThumbnail: (book: ShelfBook, epub: Blob) => Promise<void>;
 }
 
 const fallbackTitle = (file: File) => file.name.replace(/\.epub$/i, '').trim() || 'Untitled book';
@@ -95,6 +100,13 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
     void refresh();
   }, [refresh]);
 
+  const offerThumbnail = useCallback(
+    async (book: ShelfBook, epub: Blob) => {
+      if (await services.shareThumbnail?.(book, epub)) await refresh();
+    },
+    [services, refresh],
+  );
+
   const addFromFile = useCallback(
     async (file: File): Promise<AddResult> => {
       try {
@@ -123,12 +135,13 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
           if (status === 'existing') status = 'restored';
         }
         await refresh();
+        void offerThumbnail(book, file);
         return { status, book };
       } catch (cause) {
         return { status: 'failed', message: failureMessage(cause, 'Could not add that file.') };
       }
     },
-    [shelf, localBooks, readMetadata, refresh],
+    [shelf, localBooks, readMetadata, refresh, offerThumbnail],
   );
 
   const importCopy = useCallback(
@@ -143,9 +156,10 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
         ...(book.author ? { author: book.author } : {}),
       });
       await refresh();
+      void offerThumbnail(book, file);
       return { status: 'imported' };
     },
-    [localBooks, refresh],
+    [localBooks, refresh, offerThumbnail],
   );
 
   const removeLocalCopy = useCallback(
@@ -166,7 +180,18 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
       addFromFile,
       importCopy,
       removeLocalCopy,
+      offerThumbnail,
     }),
-    [entries, loading, offline, error, refresh, addFromFile, importCopy, removeLocalCopy],
+    [
+      entries,
+      loading,
+      offline,
+      error,
+      refresh,
+      addFromFile,
+      importCopy,
+      removeLocalCopy,
+      offerThumbnail,
+    ],
   );
 }

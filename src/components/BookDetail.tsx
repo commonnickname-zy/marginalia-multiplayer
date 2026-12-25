@@ -15,7 +15,7 @@ export function BookDetail({ entry, onRead, onImportCopy, onRemoveCopy }: BookDe
   const { book, onDevice, noteCount } = entry;
   return (
     <section className="detail" aria-label={`Details for ${book.title}`}>
-      <BookCover title={book.title} fileSha256={book.fileSha256} />
+      <BookCover book={book} onDevice={onDevice} />
       <h2 className="detail__title">{book.title}</h2>
       {book.author && <p className="detail__author">{book.author}</p>}
 

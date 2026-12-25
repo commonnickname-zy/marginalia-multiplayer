@@ -63,6 +63,8 @@ export interface ShelfBook {
   addedAt: IsoTimestamp;
   /** Shared notes on this book, as last reported by the server. Absent for a local-only shelf. */
   noteCount?: number;
+  /** The server holds a cover picture for this book. */
+  hasThumbnail?: boolean;
 }
 
 /** Device-local copy of an imported EPUB, keyed by file hash. */

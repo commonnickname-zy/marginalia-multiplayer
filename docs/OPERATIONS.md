@@ -4,7 +4,17 @@ Status: local only. Deployment is Stage 7.
 
 ## Data held on the server
 
-Pseudonyms, invitation and session token hashes, book metadata (title, author, SHA-256), shared notes (including deliberately shared quotations), comments, and rate-limit counters. Never EPUB files, covers, reading positions or typography.
+Pseudonyms, invitation and session token hashes, book metadata (title, author, SHA-256), one small cover picture per book, shared notes (including deliberately shared quotations), comments, and rate-limit counters. Never EPUB files, reading positions or typography.
+
+## Cover pictures
+
+The first member to add or open a book that declares a cover uploads a redrawn JPEG (at most 240 by 480 pixels and 64 KiB), stored in `book_thumbnail` and served to library members only. The server checks the type, size and dimensions, but cannot check that the picture really is the book's cover, and the first upload wins. To remove a wrong one, delete its row (the next member to open the book uploads a new one):
+
+```
+npx wrangler d1 execute DB --local --command "DELETE FROM book_thumbnail WHERE book_id = '<book id>'"
+```
+
+Use `--remote` for a deployed database. Book ids are in the export.
 
 ## Migrations
 
@@ -22,11 +32,11 @@ A limited request gets 429, `Retry-After` and code `rate_limited`. Counters are 
 
 ## Export
 
-Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status), books (metadata), threads and comments. No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
+Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status), books (metadata, and which have a cover picture, without the picture itself), threads and comments. No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
 
 ## Headers
 
-`public/_headers` sets CSP (no scripts from EPUBs, `connect-src 'self'`, `base-uri 'self'` for EPUB.js, `style-src 'unsafe-inline'` for rendered book styles), `nosniff`, referrer and frame policies. API responses add `Cache-Control: no-store`. Verified by `npx playwright test --project=production`.
+`public/_headers` sets CSP (no scripts from EPUBs, `connect-src 'self'`, `base-uri 'self'` for EPUB.js, `style-src 'unsafe-inline'` for rendered book styles), `nosniff`, referrer and frame policies. API responses add `Cache-Control: no-store` (cover pictures: `private, no-cache`). Verified by `npx playwright test --project=production`.
 
 ## Owner recovery checklist
 

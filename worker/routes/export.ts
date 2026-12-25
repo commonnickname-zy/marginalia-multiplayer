@@ -51,6 +51,13 @@ interface CommentRow {
   deleted_at: string | null;
 }
 
+interface ThumbnailRow {
+  book_id: string;
+  bytes: number;
+  added_by: string;
+  created_at: string;
+}
+
 type ExportedBook = LibraryExport['books'][number];
 type ExportedAnnotation = ExportedBook['annotations'][number];
 
@@ -63,8 +70,8 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
   await consume(env, clock, LIMITS.export, principal.memberId);
   const libraryId = principal.libraryId;
 
-  const [library, members, books, annotations, comments] = await env.DB.batch<
-    LibraryRow | MemberRow | BookRow | AnnotationRow | CommentRow
+  const [library, members, books, annotations, comments, thumbnails] = await env.DB.batch<
+    LibraryRow | MemberRow | BookRow | AnnotationRow | CommentRow | ThumbnailRow
   >([
     env.DB.prepare('SELECT id, name, created_at FROM library WHERE id = ?1').bind(libraryId),
     env.DB.prepare(
@@ -89,7 +96,17 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
         WHERE b.library_id = ?1 AND a.deleted_at IS NULL
         ORDER BY c.parent_id IS NOT NULL, c.created_at, c.id`,
     ).bind(libraryId),
+    env.DB.prepare(
+      `SELECT t.book_id, length(t.data) AS bytes, t.added_by, t.created_at
+         FROM book_thumbnail t JOIN book b ON b.id = t.book_id WHERE b.library_id = ?1`,
+    ).bind(libraryId),
   ]);
+  const thumbnailByBook = new Map(
+    ((thumbnails?.results ?? []) as ThumbnailRow[]).map((row) => [
+      row.book_id,
+      { bytes: row.bytes, addedBy: row.added_by, addedAt: row.created_at },
+    ]),
+  );
 
   const libraryRow = (library?.results as LibraryRow[] | undefined)?.[0];
   const commentsByAnnotation = new Map<string, ExportedAnnotation['comments']>();
@@ -146,6 +163,7 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
       fileSha256: row.file_sha256,
       addedAt: row.created_at,
       addedBy: row.added_by,
+      ...(thumbnailByBook.has(row.id) ? { thumbnail: thumbnailByBook.get(row.id)! } : {}),
       annotations: annotationsByBook.get(row.id) ?? [],
     })),
   };
