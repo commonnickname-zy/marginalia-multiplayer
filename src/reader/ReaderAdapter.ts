@@ -95,6 +95,33 @@ export interface AnchorLocation {
   textOffset: number;
 }
 
+/** A place in the book text that matches a search. */
+export interface BookMatch {
+  cfiRange: string;
+  /** Table-of-contents label of the chapter it is in; empty before the first entry. */
+  chapter: string;
+  before: string;
+  match: string;
+  after: string;
+}
+
+export interface SearchProgress {
+  done: number;
+  total: number;
+  /** New matches from the chapter just searched. */
+  matches: BookMatch[];
+  /** That chapter could not be read. */
+  unreadable: boolean;
+  /** `limit` was reached and there are further matches. */
+  truncated: boolean;
+}
+
+export interface SearchOptions {
+  signal: AbortSignal;
+  limit: number;
+  onProgress: (progress: SearchProgress) => void;
+}
+
 /**
  * The only module boundary allowed to touch EPUB.js internals and iframe DOM.
  */
@@ -135,4 +162,9 @@ export interface ReaderAdapter {
   getScrollMetrics(): ScrollMetrics | null;
   /** Scrolls so that `fraction` (0..1) of the chapter's height is at the top of the surface. */
   scrollToSectionFraction(index: number, fraction: number): Promise<void>;
+
+  /** Searches the local copy chapter by chapter; resolves early when the signal aborts. */
+  searchText(query: string, options: SearchOptions): Promise<void>;
+  /** Marks one passage apart from the note highlights; null removes the mark. */
+  setSearchHighlight(cfiRange: string | null): void;
 }

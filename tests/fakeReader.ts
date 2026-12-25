@@ -56,6 +56,8 @@ export class FakeReader implements ReaderAdapter {
   );
   getScrollMetrics = vi.fn((): ScrollMetrics | null => this.metrics);
   scrollToSectionFraction = vi.fn<ReaderAdapter['scrollToSectionFraction']>(async () => undefined);
+  searchText = vi.fn<ReaderAdapter['searchText']>(async () => undefined);
+  setSearchHighlight = vi.fn<ReaderAdapter['setSearchHighlight']>();
   setPreferences = vi.fn();
   clearSelection = vi.fn();
   setHighlights = vi.fn<ReaderAdapter['setHighlights']>();

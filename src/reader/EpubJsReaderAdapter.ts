@@ -5,6 +5,7 @@ import {
   type AnchorMeasurement,
   type AnchorRect,
   type AnchorRequest,
+  type BookMatch,
   type OpenOptions,
   type OutlineSection,
   type ReaderAdapter,
@@ -12,6 +13,7 @@ import {
   type ReaderPreferences,
   type ReaderSelection,
   type ScrollMetrics,
+  type SearchOptions,
   type TocEntry,
   type Unsubscribe,
 } from './ReaderAdapter';
@@ -19,6 +21,7 @@ import { spineStepOf } from './cfiSection';
 import { injectHeadStyle } from './injectHeadStyle';
 import { parseSection, scanSection, textOffsetOfRangeStart } from './sectionScan';
 import { describeRange } from './selectionContext';
+import { excerptAt, findOccurrences, indexSection, normalizeQuery } from './textSearch';
 import { flattenToc } from './toc';
 import { resolveTocHref } from './tocHref';
 
@@ -28,6 +31,7 @@ const ALIGN_INTERVAL_MS = 50;
 const ALIGN_MAX_ATTEMPTS = 20;
 const PREFERENCES_STYLE_ID = 'marginalia-preferences';
 const HIGHLIGHT_NAME = 'marginalia-note';
+const SEARCH_HIGHLIGHT_NAME = 'marginalia-search';
 
 const DEFAULT_PREFERENCES: ReaderPreferences = { fontSizePx: 18, textWidthPx: 680 };
 const DEFAULT_IMAGE_MAX_HEIGHT_PX = 700;
@@ -53,6 +57,10 @@ body img:not(#x) {
 }
 ::highlight(${HIGHLIGHT_NAME}) {
   background-color: rgba(222, 170, 60, 0.4);
+  color: inherit;
+}
+::highlight(${SEARCH_HIGHLIGHT_NAME}) {
+  background-color: rgba(27, 95, 180, 0.35);
   color: inherit;
 }`;
 }
@@ -99,6 +107,14 @@ interface Session {
   /** Identifies the latest typography change, whose position hold supersedes earlier ones. */
   holdToken: number;
   outline?: Promise<OutlineSection[]>;
+}
+
+/** The parts of an EPUB.js spine item that this adapter touches. */
+interface SpineSection {
+  index: number;
+  url: string;
+  cfiBase: string;
+  linear?: boolean;
 }
 
 /** The parts of an EPUB.js chapter view that this adapter touches. */
@@ -159,6 +175,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   private preferences: ReaderPreferences = DEFAULT_PREFERENCES;
   private maxImageHeightPx = DEFAULT_IMAGE_MAX_HEIGHT_PX;
   private highlights: readonly AnchorRequest[] = [];
+  private searchHighlight: string | null = null;
   // Ranges stay valid across reflow; failures are cached too (null) until the document goes away.
   private rangeCache = new WeakMap<Document, Map<string, Range | null>>();
   private layoutFrame: number | null = null;
@@ -210,6 +227,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     this.selectionTimers.clear();
     this.selectionDoc = null;
     this.location = null;
+    this.searchHighlight = null;
     if (this.positionTimer !== null) clearTimeout(this.positionTimer);
     this.positionTimer = null;
     if (this.layoutFrame !== null) cancelAnimationFrame(this.layoutFrame);
@@ -381,21 +399,23 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
 
   async scrollToCfi(cfi: string): Promise<void> {
     const session = this.requireSession();
+    // A newer jump or typography change takes over, so two never fight over the position.
+    const token = ++session.holdToken;
     await this.requireRendition().display(cfi);
-    await this.alignToCfi(session, cfi);
+    await this.alignToCfi(session, cfi, { superseded: () => session.holdToken !== token });
   }
 
   /**
    * Like alignToSectionStart, for a position inside a chapter: display(cfi) computes its scroll
    * offset before neighbouring chapters have been laid out, and can end up in the wrong place.
    * Scroll the passage to the top of the reading surface until that holds for a few checks.
-   * With `hold`, stop as soon as the reader scrolls (the surface moved on its own) or a newer
-   * `hold` supersedes this one.
+   * With `hold.stopOnScroll`, also stop as soon as the reader scrolls (the surface moved on its
+   * own). `hold.superseded` ends the loop when a newer one takes over.
    */
   private async alignToCfi(
     session: Session,
     cfi: string,
-    hold?: { superseded: () => boolean },
+    hold?: { superseded: () => boolean; stopOnScroll?: boolean },
   ): Promise<void> {
     const manager = (session.rendition as unknown as { manager?: ContinuousManager } | undefined)
       ?.manager;
@@ -412,7 +432,9 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       if (
         hold &&
         (hold.superseded() ||
-          (lastSet !== null && Math.abs(manager.container.scrollTop - lastSet) > 2))
+          (hold.stopOnScroll &&
+            lastSet !== null &&
+            Math.abs(manager.container.scrollTop - lastSet) > 2))
       ) {
         return;
       }
@@ -453,7 +475,10 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     this.scheduleLayout(session);
     if (session && hold) {
       const token = ++session.holdToken;
-      void this.alignToCfi(session, hold, { superseded: () => session.holdToken !== token });
+      void this.alignToCfi(session, hold, {
+        superseded: () => session.holdToken !== token,
+        stopOnScroll: true,
+      });
     }
   }
 
@@ -503,12 +528,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   /** Reads every chapter's source from the local archive, yielding between chapters. */
   private async scanBook(session: Session): Promise<OutlineSection[]> {
     const outline: OutlineSection[] = [];
-    const sections: { index: number; url: string }[] = [];
-    session.book.spine.each((section: { index: number; url: string; linear: boolean }) => {
-      // Non-linear chapters are not part of the scrolled flow.
-      if (section.linear !== false) sections.push(section);
-    });
-    for (const section of sections) {
+    for (const section of this.flowSections(session)) {
       if (session.cancelled) break;
       let scan = { textLength: 0, imageOffsets: [] as number[] };
       try {
@@ -522,6 +542,65 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     return outline;
+  }
+
+  /** The chapters of the scrolled flow, in reading order (non-linear ones are not part of it). */
+  private flowSections(session: Session): SpineSection[] {
+    const sections: SpineSection[] = [];
+    session.book.spine.each((section: SpineSection) => {
+      if (section.linear !== false) sections.push(section);
+    });
+    return sections;
+  }
+
+  async searchText(query: string, { signal, limit, onProgress }: SearchOptions): Promise<void> {
+    const session = this.requireSession();
+    const needle = normalizeQuery(query);
+    if (!needle) return;
+    const sections = this.flowSections(session);
+    const labels = new Map<number, string>();
+    for (const { label, href } of await this.getToc()) {
+      const target = session.book.spine.get(href.split('#')[0]) as SpineSection | null;
+      if (target && !labels.has(target.index)) labels.set(target.index, label);
+    }
+
+    let chapter = '';
+    let found = 0;
+    for (const [position, section] of sections.entries()) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (signal.aborted || session.cancelled) return;
+      chapter = labels.get(section.index) ?? chapter;
+      const matches: BookMatch[] = [];
+      let unreadable = false;
+      let truncated = false;
+      try {
+        const source = (await session.book.archive.getText(section.url)) as string | undefined;
+        if (!source) throw new Error('Missing chapter');
+        const { text, folded, rangeAt } = indexSection(parseSection(source));
+        // One more than fits, to know whether anything was left out.
+        const starts = findOccurrences(folded, needle, limit - found + 1);
+        truncated = starts.length > limit - found;
+        for (const start of starts.slice(0, limit - found)) {
+          const cfi = new EpubCFI(rangeAt(start, needle.length), section.cfiBase);
+          matches.push({
+            cfiRange: cfi.toString(),
+            chapter,
+            ...excerptAt(text, start, needle.length),
+          });
+        }
+      } catch {
+        unreadable = true;
+      }
+      if (signal.aborted || session.cancelled) return;
+      found += matches.length;
+      onProgress({ done: position + 1, total: sections.length, matches, unreadable, truncated });
+      if (truncated) return;
+    }
+  }
+
+  setSearchHighlight(cfiRange: string | null): void {
+    this.searchHighlight = cfiRange;
+    this.mountedContents().forEach((c) => this.paintHighlights(c));
   }
 
   async locateAnchors(requests: readonly AnchorRequest[]): Promise<AnchorLocation[]> {
@@ -629,14 +708,24 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     const registry = win.CSS?.highlights;
     if (!registry || typeof win.Highlight !== 'function') return;
     const step = spineStepOf(contents.cfiBase);
-    const ranges: Range[] = [];
-    for (const { cfiRange } of this.highlights) {
-      if (spineStepOf(cfiRange) !== step) continue;
-      const range = this.rangeFor(contents, cfiRange);
-      if (range) ranges.push(range);
-    }
-    if (ranges.length > 0) registry.set(HIGHLIGHT_NAME, new win.Highlight(...ranges));
-    else registry.delete(HIGHLIGHT_NAME);
+    const paint = (name: string, cfiRanges: readonly string[], priority: number) => {
+      const ranges: Range[] = [];
+      for (const cfiRange of cfiRanges) {
+        if (spineStepOf(cfiRange) !== step) continue;
+        const range = this.rangeFor(contents, cfiRange);
+        if (range) ranges.push(range);
+      }
+      if (ranges.length === 0) return void registry.delete(name);
+      const highlight = new win.Highlight(...ranges);
+      highlight.priority = priority;
+      registry.set(name, highlight);
+    };
+    paint(
+      HIGHLIGHT_NAME,
+      this.highlights.map((h) => h.cfiRange),
+      0,
+    );
+    paint(SEARCH_HIGHLIGHT_NAME, this.searchHighlight ? [this.searchHighlight] : [], 1);
   }
 
   private trackLayout(session: Session, contents: Contents): void {

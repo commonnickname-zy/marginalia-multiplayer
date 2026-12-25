@@ -62,6 +62,7 @@ export function useCommentNavigation(
   const restingRef = useRef<number | null>(null);
   const jumpingRef = useRef(false);
   const queuedRef = useRef<string | null>(null);
+  const openAfterRef = useRef<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => () => clearTimeout(timerRef.current), []);
@@ -81,6 +82,11 @@ export function useCommentNavigation(
     if (!adapter || !ready) return;
     return adapter.onLayoutChange(() => setShown(holdsCursor()));
   }, [adapter, ready, holdsCursor]);
+
+  const requestOpen = useCallback(
+    (threadId: string) => setOpenRequest((last) => ({ threadId, nonce: (last?.nonce ?? 0) + 1 })),
+    [],
+  );
 
   const jump = useCallback(
     async (thread: NoteThread) => {
@@ -106,8 +112,12 @@ export function useCommentNavigation(
       clearTimeout(timerRef.current);
       setEmphasisId(cursorRef.current);
       timerRef.current = setTimeout(() => setEmphasisId(null), EMPHASIS_MS);
+      if (openAfterRef.current && openAfterRef.current === cursorRef.current) {
+        requestOpen(openAfterRef.current);
+      }
+      openAfterRef.current = null;
     },
-    [adapter],
+    [adapter, requestOpen],
   );
 
   const step = useCallback(
@@ -120,6 +130,7 @@ export function useCommentNavigation(
           ? stepIndex(at, direction, list.length)
           : indexFromPosition(behindSurface(adapter, list), direction);
       const thread = list[index];
+      openAfterRef.current = null;
       if (thread) void jump(thread);
     },
     [adapter, ready, holdsCursor, jump],
@@ -157,8 +168,14 @@ export function useCommentNavigation(
     previous: () => step(-1),
     next: () => step(1),
     openCurrent: () => {
-      const threadId = cursorRef.current;
-      if (threadId) setOpenRequest((last) => ({ threadId, nonce: (last?.nonce ?? 0) + 1 }));
+      if (cursorRef.current) requestOpen(cursorRef.current);
+    },
+    /** Jumps to one note and then opens its thread. */
+    show: (threadId: string) => {
+      const thread = orderedRef.current.find((t) => t.id === threadId);
+      if (!thread) return;
+      openAfterRef.current = threadId;
+      void jump(thread);
     },
   };
 }

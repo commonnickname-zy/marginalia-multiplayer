@@ -15,6 +15,8 @@ import { SelectionPanel } from '../components/SelectionPanel';
 import { TocList } from '../components/TocList';
 import { TypographyControls } from '../components/TypographyControls';
 import { OverviewStrip } from '../overview/OverviewStrip';
+import { SearchPanel } from '../components/SearchPanel';
+import { useSearch } from '../search/useSearch';
 import type { ShelfBook } from '../domain/types';
 import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
@@ -77,6 +79,7 @@ export function ReaderView({
     adapter?.setHighlights(threads.map(({ id, cfiRange }) => ({ id, cfiRange })));
   }, [adapter, threads, reader.status]);
   const navigation = useCommentNavigation(adapter, reader.status === 'ready', threads);
+  const search = useSearch(adapter, threads);
 
   async function addNote(
     selection: Parameters<typeof notes.addNote>[0],
@@ -107,7 +110,13 @@ export function ReaderView({
           onNext={navigation.next}
           onOpen={navigation.openCurrent}
         />
-        <nav aria-label="Chapters">
+        <SearchPanel
+          adapter={adapter}
+          ready={reader.status === 'ready'}
+          search={search}
+          onOpenNote={navigation.show}
+        />
+        <nav aria-label="Chapters" hidden={search.query !== null}>
           <h2 className="section-label">Chapters</h2>
           {reader.status === 'ready' ? (
             <TocList
