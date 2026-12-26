@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { loadNotesWidth, saveNotesWidth } from '../src/app/notesWidth';
 import { loadReaderSettings, saveReaderSettings } from '../src/app/readerSettings';
 import { ReaderSettings } from '../src/components/ReaderSettings';
 import type { ReaderPreferences } from '../src/domain/types';
@@ -31,6 +32,21 @@ describe('stored reader settings', () => {
     expect(
       toPreferences({ font: 'toString', fontSizePx: 900, textWidthPx: 'x', lineHeight: 0 }),
     ).toEqual({ font: 'book', fontSizePx: 48, textWidthPx: 680, lineHeight: 1 });
+  });
+});
+
+describe('stored width of the notes column', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('is kept per member and falls back to the usual width', () => {
+    expect(loadNotesWidth('ada')).toBe(320);
+    saveNotesWidth('ada', 455);
+    expect(loadNotesWidth('ada')).toBe(455);
+    expect(loadNotesWidth('bob')).toBe(320);
+    for (const damaged of ['oops', '-5', '12', 'Infinity']) {
+      localStorage.setItem('marginalia-notes-width:ada', damaged);
+      expect(loadNotesWidth('ada')).toBe(320);
+    }
   });
 });
 

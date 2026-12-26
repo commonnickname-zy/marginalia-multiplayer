@@ -111,6 +111,12 @@ describe('App', () => {
     await importBook(reader);
     await screen.findByRole('button', { name: 'Two' }); // the book is ready
     const margin = screen.getByRole('complementary', { name: 'Margin notes' });
+    // The chapters can show a moment before the listener is attached.
+    await waitFor(() => {
+      fireEvent.wheel(margin, { deltaY: 1 });
+      expect(reader.scrollBy).toHaveBeenCalled();
+    });
+    reader.scrollBy.mockClear();
     fireEvent.wheel(margin, { deltaY: 100 });
     fireEvent.wheel(margin, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
     fireEvent.wheel(margin, { deltaY: 100, ctrlKey: true });
@@ -157,31 +163,6 @@ describe('App', () => {
     await waitFor(() =>
       expect(screen.queryByText('Could not jump to that chapter.')).not.toBeInTheDocument(),
     );
-  });
-
-  it('displays the selected quote and CFI range, and clears them', async () => {
-    await importBook(reader);
-    await screen.findByRole('button', { name: 'One' });
-
-    reader.selectionListener?.({ cfiRange: 'epubcfi(/6/2!/4/2,/1:0,/1:5)', quote: 'Hello' });
-    expect(await screen.findByTestId('selection-quote')).toHaveTextContent('Hello');
-    expect(screen.getByTestId('selection-cfi')).toHaveTextContent('epubcfi(/6/2!/4/2,/1:0,/1:5)');
-
-    reader.selectionListener?.(null);
-    await waitFor(() => expect(screen.queryByTestId('selection-quote')).not.toBeInTheDocument());
-  });
-
-  it('renders text from the selection as plain text, not HTML', async () => {
-    await importBook(reader);
-    await screen.findByRole('button', { name: 'One' });
-
-    reader.selectionListener?.({
-      cfiRange: 'epubcfi(/6/2)',
-      quote: '<img src=x onerror=alert(1)>',
-    });
-    const quote = await screen.findByTestId('selection-quote');
-    expect(quote).toHaveTextContent('<img src=x onerror=alert(1)>');
-    expect(quote.querySelector('img')).toBeNull();
   });
 
   it('shows a clear error when the reader rejects the file', async () => {

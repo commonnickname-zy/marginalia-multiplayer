@@ -66,7 +66,7 @@ test('header buttons are icons that explain themselves on hover', async ({ page 
   await check(['Add EPUB', 'Members', 'Sign out']);
   await openFixture(page);
   await expect(page.getByRole('banner')).not.toContainText('Shared Marginalia');
-  await check(['Back to shelf', 'Find', 'Reader settings', 'Members', 'Sign out']);
+  await check(['Back to shelf', 'Find', 'Refresh notes', 'Reader settings', 'Members', 'Sign out']);
 });
 
 test('the members window opens over the book and leaves the place in it alone', async ({

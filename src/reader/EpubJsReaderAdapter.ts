@@ -94,6 +94,8 @@ interface Session {
   checkAgain: boolean;
   /** Identifies the latest jump, typography change or scroll by the reader: each ends earlier holds. */
   holdToken: number;
+  /** The line that stays put while the width of the reading surface changes. */
+  heldLine?: HeldLine | undefined;
   outline?: Promise<OutlineSection[]>;
   /** Files the table of contents points at, by position in the book. */
   chapters: { index: number; href: string }[];
@@ -114,6 +116,14 @@ interface ChapterView {
   section: { index: number };
   displayed?: boolean;
   contents?: Contents;
+  size?(width: number): void;
+}
+
+/** A place in the text and how far down the window it was when last put or found there. */
+interface HeldLine {
+  contents: Contents;
+  range: Range;
+  y: number;
 }
 
 /** The parts of EPUB.js's untyped continuous view manager that this adapter touches. */
@@ -128,6 +138,10 @@ interface ContinuousManager {
   scrollTop?: number;
   q?: { enqueue(task: () => unknown): Promise<unknown> };
   settings?: { offset?: number };
+  stage?: { size(): { width: number; height: number } };
+  _stageSize?: { width: number; height: number };
+  viewSettings?: { width: number };
+  updateLayout?: () => void;
 }
 
 function destroySession(session: Session): void {
@@ -287,6 +301,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     // Anything that resizes the host or a chapter frame, or scrolls the reading container, can move
     // anchors. Scroll does not bubble, so listen in the capture phase on the mount.
     const resizeObserver = new ResizeObserver(() => {
+      this.fitWidth(session);
       const cap = this.imageCap(mount);
       if (cap !== this.maxImageHeightPx) {
         this.maxImageHeightPx = cap;
@@ -847,7 +862,89 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     }, POSITION_DELAY_MS);
   }
 
+  /**
+   * Lays the open chapters out for a new width of the reading surface. EPUB.js only follows the
+   * window's size, and does so by unloading everything, which would flicker while a border is
+   * dragged. (After a window resize EPUB.js has already done its work, and this finds no change.)
+   */
+  private fitWidth(session: Session): void {
+    const manager = this.managerOf(session);
+    const before = manager?._stageSize;
+    if (session.cancelled || !manager?.stage || !manager.viewSettings || !manager.views) return;
+    const size = manager.stage.size();
+    if (!before || size.width <= 0 || before.width === size.width) return;
+
+    // The same line for the whole of a drag: a new one each time would creep up through the text,
+    // because where lines start changes with the width.
+    const yOf = ({ contents, range }: HeldLine) => {
+      const frame = contents.window?.frameElement;
+      const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+      return frame?.isConnected ? frame.getBoundingClientRect().top + rect.top : null;
+    };
+    let line = session.heldLine;
+    const now = line && yOf(line);
+    if (!line || now == null || Math.abs(now - line.y) > 2) line = this.firstVisibleLine(session);
+    session.heldLine = line;
+
+    manager._stageSize = size;
+    manager.viewSettings.width = size.width;
+    manager.views.all().forEach((view) => view.size?.(size.width));
+    manager.updateLayout?.();
+
+    const after = line && yOf(line);
+    if (line && after != null && manager.container) {
+      manager.container.scrollTop += after - line.y;
+      line.y = yOf(line) ?? line.y;
+    }
+    this.scheduleLayout(session);
+  }
+
+  private firstVisibleLine(session: Session): HeldLine | undefined {
+    const found = this.firstVisibleBlock(session);
+    if (!found) return undefined;
+    const { contents, block, frameTop, top } = found;
+    const range = contents.document.createRange();
+    range.selectNode(block);
+    const endsBelowTop = () => frameTop + range.getBoundingClientRect().bottom > top + 2;
+    const texts = contents.document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      range.selectNodeContents(node);
+      if (!node.textContent?.trim() || !endsBelowTop()) continue;
+      // The first character of this text that is not above the surface.
+      let low = 0;
+      let high = node.textContent.length - 1;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        range.setStart(node, middle);
+        range.setEnd(node, middle + 1);
+        if (endsBelowTop()) high = middle;
+        else low = middle + 1;
+      }
+      range.setStart(node, low);
+      range.setEnd(node, low + 1);
+      break;
+    }
+    const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+    return { contents, range, y: frameTop + rect.top };
+  }
+
   private updatePosition(session: Session): void {
+    const found = this.firstVisibleBlock(session);
+    if (!found) return;
+    const { contents, block, text } = found;
+    const href = session.book.spine.get(contents.sectionIndex)?.href;
+    // A CFI to a text point, not a bare element: EPUB.js's display() throws on element CFIs.
+    const point = contents.document.createRange();
+    if (text) point.setStart(text, 0);
+    point.collapse(true);
+    const cfi = text ? contents.cfiFromRange(point) : contents.cfiFromNode(block);
+    if (!href || !cfi || cfi === this.location?.cfi) return;
+    this.location = { cfi, chapterHref: this.chapterOf(session, href) };
+    this.locationListeners.forEach((listener) => listener(this.location!));
+  }
+
+  /** The first paragraph, heading or picture that reaches into the reading surface. */
+  private firstVisibleBlock(session: Session) {
     const top = session.mount.getBoundingClientRect().top;
     const candidates = this.mountedContents()
       .map((contents) => ({
@@ -862,8 +959,6 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       );
       for (const block of blocks) {
         if (frameTop + block.getBoundingClientRect().bottom <= top + 2) continue;
-        const href = session.book.spine.get(contents.sectionIndex)?.href;
-        // A CFI to a text point, not a bare element: EPUB.js's display() throws on element CFIs.
         const text = contents.document
           .createTreeWalker(block, NodeFilter.SHOW_TEXT, {
             acceptNode: (node) =>
@@ -871,17 +966,10 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
           })
           .nextNode();
         const picture = /^(img|svg)$/i.test(block.localName);
-        if (!text && !picture) continue;
-        const point = contents.document.createRange();
-        if (text) point.setStart(text, 0);
-        point.collapse(true);
-        const cfi = text ? contents.cfiFromRange(point) : contents.cfiFromNode(block);
-        if (!href || !cfi || cfi === this.location?.cfi) return;
-        this.location = { cfi, chapterHref: this.chapterOf(session, href) };
-        this.locationListeners.forEach((listener) => listener(this.location!));
-        return;
+        if (text || picture) return { contents, block, text, frameTop, top };
       }
     }
+    return null;
   }
 
   /** Coalesces layout notifications to one per animation frame. */

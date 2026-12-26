@@ -34,7 +34,7 @@ async function addNote(page: Page, prefix: string, body: string, button: string)
   await expect(page.locator('.margin-preview', { hasText: body })).toBeVisible();
 }
 
-test('the arrows cover neither the notes nor "Add note"', async ({ page }) => {
+test('the arrows do not cover "Add note"', async ({ page }) => {
   await page.goto('/');
   await importFixture(page);
   await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);

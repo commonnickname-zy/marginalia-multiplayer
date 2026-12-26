@@ -21,7 +21,6 @@
   --radius: 6px;
   --reading-width: 42rem;
   --sidebar-width: 14rem;
-  --margin-width: 20rem;
   --overview-width: 16px;
   --scrollbar-width: 0px; /* measured: see useScrollbarWidth */
   /* Kept clear for the book's scroll bar. One that floats has no width, but still needs the room:

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
 import { publishNotes } from '../annotations/publishNotes';
@@ -8,10 +8,11 @@ import { CommentNav } from '../components/CommentNav';
 import { useNotes } from '../annotations/useNotes';
 import { useSharedNotes, type SharedNotesApi } from '../annotations/useSharedNotes';
 import { MarginNotes } from '../components/MarginNotes';
+import { NotesSplitter } from '../components/NotesSplitter';
+import { RefreshNotes } from '../components/RefreshNotes';
 import type { HeaderRenderer } from '../components/AppHeader';
 import type { NoteDestination } from '../components/NotePanels';
 import { SharedNotesPanel } from '../components/SharedNotesPanel';
-import { SelectionPanel } from '../components/SelectionPanel';
 import { TocList } from '../components/TocList';
 import { ReaderSettings } from '../components/ReaderSettings';
 import { OverviewStrip } from '../overview/OverviewStrip';
@@ -24,6 +25,7 @@ import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { useReader } from '../reader/useReader';
 import { useScrollbarWidth } from '../reader/useScrollbarWidth';
 import { useWheelScroll } from '../reader/useWheelScroll';
+import { loadNotesWidth, saveNotesWidth } from './notesWidth';
 import { loadReaderSettings, saveReaderSettings } from './readerSettings';
 
 export interface ReaderViewProps {
@@ -56,6 +58,7 @@ export function ReaderView({
 }: ReaderViewProps) {
   const memberId = me.member.id;
   const [preferences, setPreferences] = useState(() => loadReaderSettings(memberId));
+  const [notesWidth, setNotesWidth] = useState(() => loadNotesWidth(memberId));
   const reader = useReader(blob, preferences, createReader, initialCfi);
   const notes = useNotes(book.fileSha256, noteRepository, me.member.pseudonym);
   const shared = useSharedNotes(api, book.id);
@@ -97,7 +100,7 @@ export function ReaderView({
   const errorMessage = notice ?? reader.error ?? notes.loadError;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" style={{ '--notes-width': `${notesWidth}px` } as CSSProperties}>
       {header(
         <>
           <SearchPanel
@@ -106,6 +109,7 @@ export function ReaderView({
             search={search}
             onOpenNote={navigation.show}
           />
+          <RefreshNotes onRefresh={shared.refresh} />
           <ReaderSettings
             preferences={preferences}
             onChange={(next) => {
@@ -140,13 +144,8 @@ export function ReaderView({
           error={shared.error}
           sharedCount={shared.annotations.length}
           privateCount={notes.notes.length}
-          onRefresh={shared.refresh}
           onPublish={publishPrivateNotes}
         />
-        <details className="debug" open>
-          <summary className="section-label">Selection</summary>
-          <SelectionPanel selection={reader.selection} />
-        </details>
       </div>
 
       <main className="app-reader" aria-label="Reading surface">
@@ -158,6 +157,17 @@ export function ReaderView({
         {reader.status === 'loading' && <p className="muted">Opening book…</p>}
         <div ref={reader.containerRef} className="reader-host" aria-label="Book text" />
       </main>
+
+      <NotesSplitter
+        width={notesWidth}
+        textRef={reader.containerRef}
+        notesRef={marginRef}
+        adapter={adapter}
+        onChange={(width) => {
+          setNotesWidth(width);
+          saveNotesWidth(memberId, width);
+        }}
+      />
 
       <aside ref={marginRef} className="app-margin" aria-label="Margin notes">
         <CommentNav

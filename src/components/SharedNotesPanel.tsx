@@ -8,7 +8,6 @@ export interface SharedNotesPanelProps {
   error: string | null;
   sharedCount: number;
   privateCount: number;
-  onRefresh: () => Promise<void>;
   onPublish: () => Promise<PublishOutcome>;
 }
 
@@ -19,7 +18,7 @@ function statusText(status: SharedStatus, error: string | null, sharedCount: num
     case 'loading':
       return 'Loading shared notes…';
     case 'ready':
-      return `${sharedCount} shared ${plural(sharedCount, 'note', 'notes')} in this book.`;
+      return '';
     case 'offline':
       return sharedCount > 0
         ? 'Offline. The shared notes already loaded stay visible but are read-only until you reconnect.'
@@ -35,13 +34,12 @@ function outcomeText({ published, total, stoppedOffline, failure }: PublishOutco
   return failure ? `${head} ${failure}` : head;
 }
 
-/** Sidebar controls for the group's notes on this book: state, refresh and publishing. */
+/** Sidebar section on the group's notes: loading, trouble, and publishing. Empty when all is well. */
 export function SharedNotesPanel({
   status,
   error,
   sharedCount,
   privateCount,
-  onRefresh,
   onPublish,
 }: SharedNotesPanelProps) {
   const [confirming, setConfirming] = useState(false);
@@ -60,15 +58,13 @@ export function SharedNotesPanel({
     }
   }
 
+  const text = statusText(status, error, sharedCount);
   return (
     <section className="shared-notes" aria-label="Shared notes">
-      <h2 className="section-label">Shared notes</h2>
+      {(text || privateCount > 0 || result) && <h2 className="section-label">Shared notes</h2>}
       <p role="status" className={status === 'error' ? 'alert' : 'muted'}>
-        {statusText(status, error, sharedCount)}
+        {text}
       </p>
-      <Button variant="quiet" onClick={() => void onRefresh()}>
-        Refresh
-      </Button>
 
       {privateCount > 0 && (
         <div className="shared-notes__publish">

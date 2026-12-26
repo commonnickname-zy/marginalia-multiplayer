@@ -18,6 +18,13 @@ body {
 }
 
 .app-shell {
+  /* The reader's choice (NotesSplitter), as far as it leaves the text 384px. */
+  --margin-width: clamp(
+    200px,
+    var(--notes-width, 320px),
+    100vw - var(--sidebar-width) - var(--overview-width) - var(--scrollbar-lane) - 384px
+  );
+
   display: grid;
   height: 100vh;
   grid-template-columns:
@@ -91,6 +98,24 @@ body {
   background: var(--color-side);
 }
 
+/* Straddles the line between the text and the notes; wider than it looks, to be easy to grab. */
+.splitter {
+  grid-area: margin;
+  z-index: 3;
+  width: 9px;
+  margin-left: -4px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.splitter:hover,
+.splitter:active,
+.splitter:focus-visible {
+  outline: none;
+  background: linear-gradient(var(--color-accent), var(--color-accent)) center / 3px no-repeat;
+}
+
 /* EPUB.js needs a definite height to size its scrolling container. */
 .reader-host {
   flex: 1;
@@ -151,7 +176,8 @@ body {
     grid-template-rows: auto;
   }
 
-  .overview {
+  .overview,
+  .splitter {
     display: none;
   }
 

@@ -1,11 +1,3 @@
-.debug {
-  margin-top: var(--space-4);
-}
-
-.debug > summary {
-  cursor: pointer;
-}
-
 /* Overview strip: the whole book, between the chapter list and the reading surface. */
 .overview {
   grid-area: overview;
@@ -90,12 +82,15 @@
   stroke-width: 1;
 }
 
+/* As wide as the text needs, up to the column. This also keeps "Add note" beside the arrows when a
+   pile of notes pushes it down to the lower one. */
 .margin-preview,
 .margin-action,
 .margin-stack {
   position: absolute;
-  right: var(--space-2);
   left: 16px;
+  width: max-content;
+  max-width: calc(100% - 16px - var(--space-2));
   margin: 0;
   font: inherit;
   font-family: var(--font-ui);
@@ -106,6 +101,7 @@
 .margin-preview {
   --note-bg: var(--color-surface);
 
+  min-width: 7rem;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -133,7 +129,8 @@
   outline: 3px solid var(--color-focus);
 }
 
-/* Previous/next note: bare arrows floating over the column. The halo sets them off from a note. */
+/* Previous/next note: bare arrows floating over the column, with the notes passing under them. Only
+   the arrow itself takes the pointer. The halo sets it off from a note. */
 .comment-nav__arrow {
   position: absolute;
   z-index: 2;
@@ -143,7 +140,7 @@
   border: 0;
   background: none;
   color: var(--color-accent);
-  cursor: pointer;
+  pointer-events: none;
   filter: drop-shadow(0 0 2px var(--color-side)) drop-shadow(0 1px 3px rgb(43 38 32 / 0.45));
   opacity: 0.75;
   transform: translateX(-50%);
@@ -153,6 +150,8 @@
   width: 28px;
   height: 28px;
   stroke-width: 2.5;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .comment-nav__arrow:hover,
@@ -165,6 +164,10 @@
   cursor: default;
   filter: none;
   opacity: 0.35;
+}
+
+.comment-nav__arrow:disabled svg {
+  cursor: default;
   pointer-events: none; /* or the wheel would not scroll the book here */
 }
 
@@ -326,7 +329,41 @@
 .panel__actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-1);
+}
+
+/* The note windows' buttons: small, and only an icon until pointed at. */
+.panel__actions .btn--icon,
+.panel__header .btn--icon,
+.thread__actions .btn--icon {
+  padding: 5px;
+}
+
+.panel__actions .btn--icon svg,
+.panel__header .btn--icon svg,
+.thread__actions .btn--icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.panel__actions .btn--quiet.btn--icon:not(:hover, :focus-visible),
+.panel__header .btn--quiet.btn--icon:not(:hover, :focus-visible),
+.thread__actions .btn--quiet.btn--icon:not(:hover, :focus-visible) {
+  border-color: transparent;
+}
+
+/* The window scrolls, so a tooltip sticking out of it would be cut off or make it scroll. */
+.panel__actions .btn--icon::after,
+.panel__header .btn--icon::after,
+.thread__actions .btn--icon::after {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.panel__actions .btn--icon::after {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
 }
 
 .floating-panel .alert {
@@ -417,9 +454,25 @@
   font-style: italic;
 }
 
+.thread__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.thread__head .thread__meta {
+  padding-block: 5px;
+}
+
 .thread__actions {
   display: flex;
-  gap: var(--space-1);
+  flex: none;
+}
+
+.thread__confirm .btn {
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.8125rem;
 }
 
 .thread__confirm p {

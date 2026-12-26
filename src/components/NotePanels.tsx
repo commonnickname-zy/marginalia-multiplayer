@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   authorColor,
   leadComment,
@@ -8,6 +8,8 @@ import {
 import { MAX_NOTE_LENGTH } from '../annotations/useNotes';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import { Button } from './Button';
+import { IconButton } from './IconButton';
+import { closeIcon, deleteIcon, editIcon, postIcon, privateIcon, saveIcon } from './icons';
 
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -24,20 +26,23 @@ function PanelHeader({ title, onClose }: PanelHeaderProps) {
   return (
     <header className="panel__header">
       <h2 className="panel__title">{title}</h2>
-      <Button variant="quiet" aria-label="Close" onClick={onClose}>
-        ×
-      </Button>
+      <IconButton icon={closeIcon} label="Close" onClick={onClose} />
     </header>
   );
 }
 
+interface SubmitAction {
+  label: string;
+  icon: ReactNode;
+  run: (body: string) => Promise<void>;
+}
+
 interface BodyFormProps {
   label: string;
-  submitLabel: string;
-  onSubmit: (body: string) => Promise<void>;
+  submit: SubmitAction;
   initialBody?: string;
   /** A second way to submit the same text, for example saving privately instead of posting. */
-  secondary?: { label: string; onSubmit: (body: string) => Promise<void> };
+  secondary?: SubmitAction;
   /** Disables the main button without disabling the second one. */
   submitDisabled?: boolean;
   onCancel?: () => void;
@@ -46,7 +51,7 @@ interface BodyFormProps {
 
 /** A textarea form that keeps its draft and shows the error if saving fails. */
 function BodyForm(props: BodyFormProps) {
-  const { label, submitLabel, onSubmit, initialBody = '', secondary, submitDisabled } = props;
+  const { label, submit, initialBody = '', secondary, submitDisabled } = props;
   const [body, setBody] = useState(initialBody);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +75,7 @@ function BodyForm(props: BodyFormProps) {
       className="panel__form"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        void run(onSubmit);
+        void run(submit.run);
       }}
     >
       <label className="panel__label">
@@ -89,23 +94,22 @@ function BodyForm(props: BodyFormProps) {
         </p>
       )}
       <div className="panel__actions">
-        {props.onCancel && (
-          <Button variant="quiet" onClick={props.onCancel}>
-            Cancel
-          </Button>
-        )}
+        {props.onCancel && <IconButton icon={closeIcon} label="Cancel" onClick={props.onCancel} />}
         {secondary && (
-          <Button
-            variant="quiet"
+          <IconButton
+            icon={secondary.icon}
+            label={secondary.label}
             disabled={busy || empty}
-            onClick={() => void run(secondary.onSubmit)}
-          >
-            {secondary.label}
-          </Button>
+            onClick={() => void run(secondary.run)}
+          />
         )}
-        <Button type="submit" disabled={busy || empty || submitDisabled === true}>
-          {submitLabel}
-        </Button>
+        <IconButton
+          type="submit"
+          variant="primary"
+          icon={submit.icon}
+          label={submit.label}
+          disabled={busy || empty || submitDisabled === true}
+        />
       </div>
     </form>
   );
@@ -137,11 +141,13 @@ export function NoteComposer({ selection, writable, onSave, onClose }: NoteCompo
       )}
       <BodyForm
         label="Your note"
-        submitLabel="Post to group"
+        submit={{ label: 'Post to group', icon: postIcon, run: (body) => onSave(body, 'group') }}
         submitDisabled={!writable}
-        onSubmit={(body) => onSave(body, 'group')}
-        secondary={{ label: 'Save privately', onSubmit: (body) => onSave(body, 'private') }}
-        onCancel={onClose}
+        secondary={{
+          label: 'Save privately',
+          icon: privateIcon,
+          run: (body) => onSave(body, 'private'),
+        }}
       />
     </>
   );
@@ -202,23 +208,48 @@ function CommentItem({
   const verb = comment.mine ? 'Delete' : 'Remove';
   return (
     <li className="thread__comment" data-author-color={authorColor(comment.authorKey)}>
-      {meta}
+      <div className="thread__head">
+        {meta}
+        {mode === 'view' && (canEdit || canDelete) && (
+          <div className="thread__actions">
+            {canEdit && (
+              <IconButton
+                icon={editIcon}
+                label={`Edit comment by ${comment.pseudonym}`}
+                data-tooltip="Edit"
+                onClick={() => setMode('edit')}
+              />
+            )}
+            {canDelete && (
+              <IconButton
+                icon={deleteIcon}
+                label={`${verb} comment by ${comment.pseudonym}`}
+                data-tooltip={verb}
+                onClick={() => setMode('confirm')}
+              />
+            )}
+          </div>
+        )}
+      </div>
       {mode === 'edit' ? (
         <BodyForm
           label="Edit comment"
-          submitLabel="Save changes"
+          submit={{
+            label: 'Save changes',
+            icon: saveIcon,
+            run: async (body) => {
+              await onEdit(body);
+              setMode('view');
+            },
+          }}
           initialBody={comment.body}
           autoFocus
-          onSubmit={async (body) => {
-            await onEdit(body);
-            setMode('view');
-          }}
           onCancel={() => setMode('view')}
         />
       ) : (
         <>
           <p className="thread__body">{comment.body}</p>
-          {mode === 'confirm' ? (
+          {mode === 'confirm' && (
             <div role="group" aria-label="Confirm deletion" className="thread__confirm">
               <p>
                 {verb} this comment? Its text is erased for everyone.
@@ -238,29 +269,6 @@ function CommentItem({
                 </Button>
               </div>
             </div>
-          ) : (
-            (canEdit || canDelete) && (
-              <div className="thread__actions">
-                {canEdit && (
-                  <Button
-                    variant="quiet"
-                    aria-label={`Edit comment by ${comment.pseudonym}`}
-                    onClick={() => setMode('edit')}
-                  >
-                    Edit
-                  </Button>
-                )}
-                {canDelete && (
-                  <Button
-                    variant="quiet"
-                    aria-label={`${verb} comment by ${comment.pseudonym}`}
-                    onClick={() => setMode('confirm')}
-                  >
-                    {verb}
-                  </Button>
-                )}
-              </div>
-            )
           )}
         </>
       )}
@@ -311,7 +319,7 @@ export function ThreadPanel({
         ))}
       </ol>
       {canWrite ? (
-        <BodyForm label="Reply" submitLabel="Post reply" onSubmit={onReply} />
+        <BodyForm label="Reply" submit={{ label: 'Post reply', icon: postIcon, run: onReply }} />
       ) : (
         <p className="panel__hint" role="status">
           You are offline. Replies, edits and deletions need a connection.

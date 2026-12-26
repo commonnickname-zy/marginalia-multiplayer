@@ -94,7 +94,9 @@ describe('shared notes in the reader', () => {
     expect(preview).toHaveAttribute('data-source', 'shared');
     expect(preview).toHaveAttribute('data-author-color', String(authorColor('ada-id')));
     expect(shared.api.listAnnotations).toHaveBeenCalledWith(expect.any(String));
-    expect(await screen.findByText('1 shared note in this book.')).toBeInTheDocument();
+    // The count is on the shelf; here there is nothing to report.
+    expect(screen.queryByText(/shared notes? in this book/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Shared notes' })).toBeNull();
     expect(reader.setHighlights).toHaveBeenLastCalledWith([{ id: 't1', cfiRange: 'cfi-1' }]);
   });
 
@@ -293,8 +295,8 @@ describe('shared notes in the reader', () => {
     expect(previews()).toHaveLength(1);
 
     shared.server.offline = false;
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByText('1 shared note in this book.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Refresh notes' }));
+    await waitFor(() => expect(screen.queryByText(/^Offline\./)).toBeNull());
     expect(await within(dialog).findByRole('textbox', { name: 'Reply' })).toBeInTheDocument();
   });
 
@@ -327,7 +329,7 @@ describe('shared notes in the reader', () => {
     const shared = fakeSharedServer(readerMe);
     reader.anchorTops.set('cfi-1', 300);
     await openBook(shared);
-    await screen.findByText('0 shared notes in this book.');
+    await waitFor(() => expect(screen.queryByText('Loading shared notes…')).toBeNull());
 
     shared.seed({ id: 't1', cfiRange: 'cfi-1', author: ADA, body: 'Fresh from Ada' });
     focusWindow();
@@ -343,7 +345,7 @@ describe('shared notes in the reader', () => {
     await user.click(await screen.findByRole('button', { name: /Ada thinks so/ }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     shared.server.annotations = [];
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh notes' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(previews()).toHaveLength(0);

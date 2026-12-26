@@ -54,7 +54,8 @@
 }
 
 /* The outermost buttons keep their tooltip inside the window. */
-.app-file--book .btn--icon::after {
+.app-file--book .btn--icon::after,
+.members .btn--icon::after {
   left: 0;
   transform: none;
 }
@@ -125,12 +126,32 @@
   align-items: center;
 }
 
+.refresh {
+  display: inline-flex;
+}
+
+.refresh--turning svg {
+  animation: turn 0.6s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh--turning svg {
+    animation: none;
+  }
+}
+
 /* Over the notes rather than the text, which must stay in view while stepping through results. */
 .search__results {
   position: absolute;
   top: calc(100% + var(--space-2));
   right: calc(var(--scrollbar-lane) + var(--space-2));
-  width: calc(var(--margin-width) - 2 * var(--space-2));
+  width: max(18rem, var(--margin-width) - 2 * var(--space-2));
   max-height: calc(100vh - 7rem);
   padding: var(--space-2) var(--space-3);
   overflow-y: auto;
@@ -212,20 +233,4 @@
   border-radius: var(--radius);
   background: #fdecea;
   color: #601410;
-}
-
-.selection dt {
-  margin-top: var(--space-2);
-  color: var(--color-ink-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.selection dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.selection code {
-  font-size: 0.75rem;
 }

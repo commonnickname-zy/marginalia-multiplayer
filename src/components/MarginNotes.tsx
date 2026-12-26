@@ -15,7 +15,7 @@ import { FloatingPanel } from './FloatingPanel';
 import { NoteComposer, StackPanel, ThreadPanel, type NoteDestination } from './NotePanels';
 
 export const PREVIEW_HEIGHT = 68;
-/** Kept clear at both ends for the arrows of CommentNav, which would cover what is under them. */
+/** Height of CommentNav's arrows. Notes pass under them; the actions here stay clear of them. */
 export const ARROW_STRIP = 32;
 const ACTION_HEIGHT = 36;
 const STACK_HEIGHT = 36;
@@ -83,7 +83,7 @@ export function MarginNotes({
     ],
     [threads, selection],
   );
-  const { anchors, unresolved, ...surface } = useMarginAnchors(
+  const { anchors, unresolved, minY, maxY } = useMarginAnchors(
     adapter,
     hostRef,
     layerRef,
@@ -91,8 +91,6 @@ export function MarginNotes({
     REACH_ABOVE,
   );
   const strip = threads.length > 0 ? ARROW_STRIP : 0;
-  const minY = surface.minY + strip;
-  const maxY = surface.maxY - strip;
   const threadById = useMemo(
     () => new Map(threads.map((thread) => [thread.id, thread])),
     [threads],
@@ -114,13 +112,14 @@ export function MarginNotes({
             id: anchor.id,
             // The action for a selected line that is in view must be in view too.
             targetY:
-              anchor.id === SELECTION_ID && anchor.top >= minY - strip
-                ? Math.min(Math.max(anchor.top, minY), maxY - ACTION_HEIGHT)
+              anchor.id === SELECTION_ID && anchor.top >= minY
+                ? Math.min(Math.max(anchor.top, minY + strip), maxY - strip - ACTION_HEIGHT)
                 : anchor.top,
             height: anchor.id === SELECTION_ID ? ACTION_HEIGHT : PREVIEW_HEIGHT,
             pinned: anchor.id === SELECTION_ID || anchor.id === emphasisId,
           })),
-        { minY, maxY, gap: GAP, stackHeight: STACK_HEIGHT },
+        // The stack usually ends up at the bottom, where it must not be under the arrow.
+        { minY, maxY, gap: GAP, stackHeight: STACK_HEIGHT + strip },
       ),
     [anchors, minY, maxY, strip, emphasisId],
   );
@@ -169,6 +168,8 @@ export function MarginNotes({
   }
 
   const layerRect = panel ? layerRef.current?.getBoundingClientRect() : undefined;
+  // Readable whatever the width of the column.
+  const panelWidth = Math.min(560, Math.max(280, (layerRect?.width ?? 0) - 16));
   const openThread = panel?.kind === 'thread' ? threadById.get(panel.threadId) : undefined;
 
   return (
@@ -284,8 +285,8 @@ export function MarginNotes({
                 : 'Note thread'
           }
           top={panelTop}
-          left={layerRect.left + 8}
-          width={Math.max(240, layerRect.width - 16)}
+          left={Math.min(layerRect.left + 8, window.innerWidth - panelWidth - 8)}
+          width={panelWidth}
           onClose={close}
         >
           {panel.kind === 'compose' && (

@@ -34,7 +34,7 @@ async function openBook(page: Page) {
 
 const preview = (page: Page, text: string) => page.locator('.margin-preview', { hasText: text });
 const thread = (page: Page) => page.getByRole('dialog', { name: 'Note thread' });
-const refresh = (page: Page) => page.getByRole('button', { name: 'Refresh' }).click();
+const refresh = (page: Page) => page.getByRole('button', { name: 'Refresh notes' }).click();
 
 /** First visual line of a paragraph in outer-document coordinates, measured from the iframe DOM. */
 function passageTop(page: Page, prefix: string): Promise<number | null> {
@@ -251,7 +251,7 @@ test.describe('connection and publishing', () => {
 
     await friend.unroute(isApi);
     await refresh(friend);
-    await expect(friend.getByText('1 shared note in this book.')).toBeVisible();
+    await expect(friend.getByText(/^Offline\./)).toHaveCount(0);
     await context.close();
   });
 

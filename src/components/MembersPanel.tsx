@@ -3,6 +3,8 @@ import { LIMITS, exportFilename, type MemberOverview } from '../../shared/api';
 import { ApiError, type ApiClient } from '../api/client';
 import { downloadJson } from '../library/download';
 import { Button } from './Button';
+import { IconButton } from './IconButton';
+import { downloadIcon, inviteIcon } from './icons';
 
 const describe = (cause: unknown) =>
   cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
@@ -95,9 +97,13 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
         Each link works once and expires in {LIMITS.invitationDaysDefault} days. Send it privately;
         anyone holding it can join.
       </p>
-      <Button disabled={busy} onClick={() => void createInvitation()}>
-        Create invitation link
-      </Button>
+      <IconButton
+        icon={inviteIcon}
+        label="Create invitation link"
+        variant="primary"
+        disabled={busy}
+        onClick={() => void createInvitation()}
+      />
       {invite && (
         <div className="members__invite">
           <label htmlFor="invite-url">Invitation link (shown only now)</label>
@@ -117,9 +123,13 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
         Downloads a JSON file with members, book details and every shared note and reply. It never
         contains EPUB files, invitation links or sign-in secrets.
       </p>
-      <Button disabled={busy} onClick={() => void exportLibrary()}>
-        Download export
-      </Button>
+      <IconButton
+        icon={downloadIcon}
+        label="Download export"
+        variant="primary"
+        disabled={busy}
+        onClick={() => void exportLibrary()}
+      />
       {notice && (
         <p role="status" className="muted">
           {notice}

@@ -9,6 +9,7 @@ import {
   importFixture,
   nestedTocFixturePath,
   renderedText,
+  saveSelection,
   selectParagraph,
   setReader,
   watchRequests,
@@ -141,19 +142,18 @@ test.describe('local EPUB reader', () => {
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
 
-    await expect(page.getByText(/Select text in the book/)).toBeVisible();
     await selectParagraph(page, CH1_FIRST);
-
-    await expect(page.getByTestId('selection-quote')).toHaveText(CH1_FIRST_PARAGRAPH);
-    const cfi = await page.getByTestId('selection-cfi').innerText();
-    expect(cfi).toMatch(/^epubcfi\(\/6\/\d+!.+,.+,.+\)$/);
+    const first = await saveSelection(page, 'Before the reload');
+    expect(first.quote.trim()).toBe(CH1_FIRST_PARAGRAPH);
+    expect(first.cfiRange).toMatch(/^epubcfi\(\/6\/\d+!.+,.+,.+\)$/);
 
     await page.reload();
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
     await selectParagraph(page, CH1_FIRST);
-    await expect(page.getByTestId('selection-quote')).toHaveText(CH1_FIRST_PARAGRAPH);
-    await expect(page.getByTestId('selection-cfi')).toHaveText(cfi);
+    const second = await saveSelection(page, 'After the reload');
+    expect(second.quote).toBe(first.quote);
+    expect(second.cfiRange).toBe(first.cfiRange);
   });
 
   test('selections in a different chapter produce a different CFI spine position', async ({
@@ -163,7 +163,7 @@ test.describe('local EPUB reader', () => {
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
     await selectParagraph(page, CH1_FIRST);
-    const ch1Cfi = await page.getByTestId('selection-cfi').innerText();
+    const { cfiRange: ch1Cfi } = await saveSelection(page, 'In chapter one');
 
     const ch3Link = page
       .getByRole('navigation', { name: 'Chapters' })
@@ -174,8 +174,8 @@ test.describe('local EPUB reader', () => {
     await expect.poll(() => renderedText(page)).toContain('By the third week Marta knew');
     await selectParagraph(page, 'By the third week Marta knew');
 
-    await expect(page.getByTestId('selection-quote')).toContainText('By the third week Marta knew');
-    const ch3Cfi = await page.getByTestId('selection-cfi').innerText();
+    const { cfiRange: ch3Cfi, quote } = await saveSelection(page, 'In chapter three');
+    expect(quote).toContain('By the third week Marta knew');
     expect(ch3Cfi).not.toBe(ch1Cfi);
     expect(ch3Cfi.split('!')[0]).not.toBe(ch1Cfi.split('!')[0]);
   });

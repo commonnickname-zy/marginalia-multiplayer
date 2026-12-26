@@ -116,6 +116,22 @@ describe('margin notes', () => {
     ]);
   });
 
+  it('offers "Add note" only while text is selected, and shows the quote as plain text', async () => {
+    reader.anchorTops.set('cfi-a', 300);
+    const user = await openBook();
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
+
+    const quote = '<img src=x onerror=alert(1)>';
+    act(() => reader.selectionListener?.({ cfiRange: 'cfi-a', quote }));
+    await user.click(await screen.findByRole('button', { name: 'Add note' }));
+    const shown = within(screen.getByRole('dialog', { name: 'New note' })).getByText(quote);
+    expect(shown.querySelector('img')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    act(() => reader.selectionListener?.(null));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull());
+  });
+
   it('keeps the draft and reports an error when saving fails', async () => {
     reader.anchorTops.set('cfi-a', 300);
     repository.failNextAdd = true;
@@ -161,26 +177,26 @@ describe('margin notes', () => {
       note('bottom', 'cfi-bottom'),
       note('below', 'cfi-below'),
     ];
-    // The surface spans 50..850 and the arrows take 32 at each end; a preview is 68 tall.
+    // The surface spans 50..850, all of it for notes (they pass under the arrows); a preview is 68 tall.
     reader.anchorTops.set('cfi-gone', -90); // its preview ends at -22: no visible part
-    reader.anchorTops.set('cfi-top', 24); // it ends at 92: 10 px visible
-    reader.anchorTops.set('cfi-bottom', 808); // top 10 px visible
-    reader.anchorTops.set('cfi-below', 818); // starts at the edge: not visible
+    reader.anchorTops.set('cfi-top', -8); // it ends at 60: 10 px visible
+    reader.anchorTops.set('cfi-bottom', 840); // top 10 px visible
+    reader.anchorTops.set('cfi-below', 850); // starts at the edge: not visible
     await openBook();
 
-    await waitFor(() => expect(tops()).toEqual(['24px', '808px']));
+    await waitFor(() => expect(tops()).toEqual(['-8px', '840px']));
     expect(document.querySelector('.margin-clip')).toHaveStyle({
-      clipPath: 'inset(82px 0 calc(100% - 818px) 0)',
+      clipPath: 'inset(50px 0 calc(100% - 850px) 0)',
     });
 
-    reader.anchorTops.set('cfi-top', 25);
-    reader.anchorTops.set('cfi-bottom', 806);
+    reader.anchorTops.set('cfi-top', -7);
+    reader.anchorTops.set('cfi-bottom', 838);
     act(() => reader.layoutListener?.());
-    await waitFor(() => expect(tops()).toEqual(['25px', '806px']));
+    await waitFor(() => expect(tops()).toEqual(['-7px', '838px']));
 
-    reader.anchorTops.set('cfi-bottom', 818);
+    reader.anchorTops.set('cfi-bottom', 850);
     act(() => reader.layoutListener?.());
-    await waitFor(() => expect(tops()).toEqual(['25px']));
+    await waitFor(() => expect(tops()).toEqual(['-7px']));
   });
 
   it('keeps adjacent previews from overlapping', async () => {

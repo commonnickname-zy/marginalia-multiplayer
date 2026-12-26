@@ -153,9 +153,9 @@ test.describe('real book', () => {
     expect(notes).toBeGreaterThanOrEqual(3);
 
     await reopen(page);
-    await expect(page.getByText(`${notes} shared notes in this book.`)).toBeVisible();
     const next = page.getByRole('button', { name: 'Next note' });
     const status = page.getByRole('group', { name: 'Note navigation' }).getByRole('status');
+    await expect(status).toHaveText(`${notes} notes`);
     const previous = page.getByRole('button', { name: 'Previous note' });
     const visited = new Set<string>();
     // The book reopened at the last note. Walk back to the first, then through all of them.

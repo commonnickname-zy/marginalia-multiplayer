@@ -86,12 +86,15 @@ async function selectText(page: Page, prefix: string, start: number, end: number
     { startsWith: prefix, from: start, to: end },
   );
   expect(quote).not.toBeNull();
-  await expect(page.getByTestId('selection-quote')).toHaveText(quote!);
+  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
+  return quote!;
 }
 
-async function saveNote(page: Page, body: string) {
+/** Notes the current selection, which must be `quote` or contain it. */
+async function saveNote(page: Page, body: string, quote: string) {
   await page.getByRole('button', { name: 'Add note' }).click();
   const dialog = page.getByRole('dialog', { name: 'New note' });
+  await expect(dialog.locator('.panel__quote')).toContainText(quote);
   await dialog.getByRole('textbox', { name: 'Your note' }).fill(body);
   await dialog.getByRole('button', { name: 'Save privately' }).click();
   await expect(dialog).toHaveCount(0);
@@ -100,8 +103,7 @@ async function saveNote(page: Page, body: string) {
 /** Triple-clicks a whole paragraph (multi-line) and saves a note on it. */
 async function addNoteOnParagraph(page: Page, prefix: string, body: string) {
   await selectParagraph(page, prefix);
-  await expect(page.getByTestId('selection-quote')).toContainText(prefix);
-  await saveNote(page, body);
+  await saveNote(page, body, prefix);
   await expect(previewFor(page, body)).toBeVisible();
 }
 
@@ -113,13 +115,13 @@ const ARROW_STRIP = 32;
 
 /**
  * Compares the preview with the passage: aligned within 2px while any part of the preview is in
- * the notes column (between its arrows), absent once none of it is. Within 3px of either edge the preview may be
- * mounted or not, so that state is reported separately.
+ * the notes column, absent once none of it is. Within 3px of either edge the preview may be mounted
+ * or not, so that state is reported separately.
  */
 async function passageState(page: Page, prefix: string, body: string): Promise<PassageState> {
   // One evaluate so the passage, the host and the preview are read from the same frame of layout.
   const s = await page.evaluate(
-    ({ startsWith, text, strip }) => {
+    ({ startsWith, text }) => {
       let top: number | null = null;
       for (const frame of document.querySelectorAll('iframe')) {
         const doc = frame.contentDocument;
@@ -139,12 +141,12 @@ async function passageState(page: Page, prefix: string, body: string): Promise<P
       );
       return {
         top,
-        hostTop: host.top + strip,
-        hostBottom: host.bottom - strip,
+        hostTop: host.top,
+        hostBottom: host.bottom,
         previews: previews.map((e) => e.getBoundingClientRect().top),
       };
     },
-    { startsWith: prefix, text: body, strip: ARROW_STRIP },
+    { startsWith: prefix, text: body },
   );
   const count = s.previews.length;
   if (s.top === null) return count === 0 ? 'hidden' : 'preview-without-rendered-passage';
@@ -202,9 +204,6 @@ async function expectCleanMargin(page: Page) {
     );
     // Previews may stick out of the surface (they are cut off); the stack is always reachable.
     if (tile.text.includes('more notes here')) {
-      expect(tile.y, `${tile.text} below the top arrow`).toBeGreaterThanOrEqual(
-        host.y + ARROW_STRIP - 0.5,
-      );
       expect(tile.y + tile.height, `${tile.text} above the bottom arrow`).toBeLessThanOrEqual(
         host.y + host.height - ARROW_STRIP + 0.5,
       );
@@ -239,16 +238,14 @@ test.describe('passage-aligned local marginalia', () => {
     await openBook(page);
 
     await selectParagraph(page, P1);
-    const selectionQuote = await page.getByTestId('selection-quote').innerText();
-    expect(selectionQuote).toContain('it had never once gone dark.');
     const add = page.getByRole('button', { name: 'Add note' });
     await expect(add).toBeVisible();
     const top = (await passageTop(page, P1))!;
     expect(Math.abs((await add.boundingBox())!.y - top)).toBeLessThanOrEqual(2);
 
-    await saveNote(page, 'The lantern is the whole book.');
+    await saveNote(page, 'The lantern is the whole book.', 'it had never once gone dark.');
     expect(await settledState(page, P1, 'The lantern is the whole book.')).toBe('aligned');
-    await expect(page.getByTestId('selection-quote')).toHaveCount(0);
+    await expect(add).toHaveCount(0); // the selection is gone
 
     // The highlight covers a multi-line range.
     expect(await highlightedRanges(page)).toBe(1);
@@ -359,8 +356,7 @@ test.describe('passage-aligned local marginalia', () => {
       const [tile] = await tiles(page, '.margin-preview');
       return (
         tile !== undefined &&
-        (tile.y < host.y + ARROW_STRIP - 1 ||
-          tile.y + tile.height > host.y + host.height - ARROW_STRIP + 1)
+        (tile.y < host.y - 1 || tile.y + tile.height > host.y + host.height + 1)
       );
     };
 
@@ -387,12 +383,9 @@ test.describe('passage-aligned local marginalia', () => {
 
     await addNoteOnParagraph(page, P1, 'Alpha');
     // Notes on different lines of the same paragraph are closer together than one preview is tall.
-    await selectText(page, P2, 0, 12);
-    await saveNote(page, 'Beta');
-    await selectText(page, P2, 100, 112);
-    await saveNote(page, 'Gamma');
-    await selectText(page, P3, 0, 10);
-    await saveNote(page, 'Delta');
+    await saveNote(page, 'Beta', await selectText(page, P2, 0, 12));
+    await saveNote(page, 'Gamma', await selectText(page, P2, 100, 112));
+    await saveNote(page, 'Delta', await selectText(page, P3, 0, 10));
 
     const placed = await expectCleanMargin(page);
     expect(placed).toHaveLength(4);
@@ -420,8 +413,12 @@ test.describe('passage-aligned local marginalia', () => {
 
     const count = 12;
     for (let i = 0; i < count; i += 1) {
-      await selectText(page, P2, i * 8, i * 8 + 7);
-      await saveNote(page, `Slice ${String(i).padStart(2, '0')}`);
+      const quote = await selectText(page, P2, i * 8, i * 8 + 7);
+      // Never under an arrow, not even when the notes push it down to the bottom.
+      const add = (await page.getByRole('button', { name: 'Add note' }).boundingBox())!;
+      const arrow = i > 0 && (await page.locator('.comment-nav__arrow--next svg').boundingBox());
+      if (arrow) expect(add.x + add.width).toBeLessThanOrEqual(arrow.x);
+      await saveNote(page, `Slice ${String(i).padStart(2, '0')}`, quote);
     }
 
     await expect(page.locator('.margin-stack')).toBeVisible();
@@ -482,7 +479,11 @@ test.describe('passage-aligned local marginalia', () => {
     await dialog.getByRole('button', { name: 'Post reply' }).click();
     await expect(dialog.getByText('A local reply')).toBeVisible();
     await expect(preview).toContainText('1 reply');
-    expect(await preview.boundingBox()).toEqual(before);
+    // It may widen to fit the "1 reply", but stays where it is.
+    expect(await preview.boundingBox()).toEqual({
+      ...before,
+      width: expect.any(Number) as unknown,
+    });
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(preview).toBeFocused();
