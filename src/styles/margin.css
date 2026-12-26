@@ -21,6 +21,22 @@
   pointer-events: none;
 }
 
+/* A border between chapters: there when looked for, quieter than the pictures and the notes. */
+.overview__chapter {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--color-ink) 28%, transparent);
+  pointer-events: none;
+}
+
+/* The part to grab stands out once the pointer is on the strip. */
+.overview:hover .overview__viewport {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  border-color: var(--color-accent);
+}
+
 .overview__image {
   position: absolute;
   left: 2px;
@@ -40,10 +56,6 @@
   background: var(--author, var(--color-accent));
   border-radius: 1px;
   pointer-events: none;
-}
-
-.overview__mark[data-source='private'] {
-  opacity: 0.55;
 }
 
 /* Margin notes: previews are absolutely positioned in a layer that fills the margin column, so
@@ -157,6 +169,10 @@
 .comment-nav__arrow:hover,
 .comment-nav__arrow:focus-visible {
   opacity: 1;
+}
+
+.comment-nav__arrow:hover svg {
+  stroke-width: 3.5;
 }
 
 .comment-nav__arrow:disabled {
@@ -319,6 +335,10 @@
   border-radius: var(--radius);
 }
 
+.note-picture:hover img {
+  outline: 2px solid var(--color-accent);
+}
+
 .draft-pictures {
   display: flex;
   flex-wrap: wrap;
@@ -456,10 +476,6 @@
 
 .margin-preview {
   border-left-color: var(--author, var(--color-accent));
-}
-
-.margin-preview[data-source='private'] {
-  border-left-style: dashed;
 }
 
 .margin-preview__author {

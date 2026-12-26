@@ -98,6 +98,12 @@
   cursor: pointer;
 }
 
+.color:hover,
+.color-custom input:hover {
+  outline: 2px solid var(--color-ink-muted);
+  outline-offset: 2px;
+}
+
 .color:has(:checked),
 .color-custom[data-chosen='true'] input {
   outline: 2px solid var(--color-ink);
@@ -110,6 +116,7 @@
 }
 
 .color-custom {
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;

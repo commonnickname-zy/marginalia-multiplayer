@@ -22,7 +22,7 @@ test('a member who signed out comes back by a link, with their name, notes and b
   await selectParagraph(friend, CH1_FIRST);
   await friend.getByRole('button', { name: 'Add note' }).click();
   await friend.getByRole('textbox', { name: 'Your note' }).fill(NAME);
-  await friend.getByRole('button', { name: 'Post to group' }).click();
+  await friend.getByRole('button', { name: 'Post note' }).click();
   await expect(friend.locator('.margin-preview', { hasText: NAME })).toBeVisible();
   expect(epubLeaks(requests)).toEqual([]);
 

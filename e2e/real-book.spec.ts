@@ -145,7 +145,7 @@ test.describe('real book', () => {
       await page.getByRole('button', { name: 'Add note' }).click();
       const dialog = page.getByRole('dialog', { name: 'New note' });
       await dialog.getByRole('textbox', { name: 'Your note' }).fill(`Note on chapter ${i}`);
-      await dialog.getByRole('button', { name: 'Post to group' }).click();
+      await dialog.getByRole('button', { name: 'Post note' }).click();
       await expect(dialog).toHaveCount(0);
       await expect(page.locator('.margin-preview', { hasText: `chapter ${i}` })).toBeVisible();
       notes += 1;

@@ -403,7 +403,7 @@ writeFileSync(resolve(fixturesDir, 'synthetic-covered.epub'), covered);
 console.log(`Wrote synthetic-covered.epub (${covered.length} bytes)`);
 
 // Shapes found in commercial EPUBs that the plain fixtures lack: a chapter split over files the
-// table of contents does not name, a rule straight after a paragraph, soft hyphens and zero-width
+// table of contents does not name, two chapters in one file, a rule straight after a paragraph, soft hyphens and zero-width
 // spaces in the text, pages that hold only a picture, and a navigation block hidden with `hidden`.
 const splitSpine = ['part1', 'part1_1', 'plate1', 'plate2', 'plate3', 'part2'];
 const splitPlates = splitSpine.filter((id) => id.startsWith('plate'));
@@ -441,6 +441,7 @@ const splitPages = {
 <li><a href="part1.xhtml">Part One</a></li>
 <li><a href="plate1.xhtml">Plates</a></li>
 <li><a href="part2.xhtml">Part Two</a></li>
+<li><a href="part2.xhtml#coda">Coda</a></li>
 </ol>
 </nav>`,
   ),
@@ -458,6 +459,8 @@ ${splitFiller('Opening line')}
     'Part Two',
     `<h1>Part Two</h1>
 ${splitFiller('Closing line')}
+<h1 id="coda">Coda</h1>
+${splitFiller('Last line')}
 <nav hidden="hidden"><p>Landmark zeppelin</p></nav>`,
   ),
   ...Object.fromEntries(

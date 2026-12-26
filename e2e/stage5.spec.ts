@@ -2,7 +2,6 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { ORIGIN, expect, joinAsMember, redeem, test } from './fixtures';
 import {
   CH1_FIRST,
-  apiPaths,
   epubLeaks,
   importFixture,
   renderedText,
@@ -77,16 +76,9 @@ async function compose(page: Page, prefix: string, body: string) {
   return dialog;
 }
 
-async function postToGroup(page: Page, prefix: string, body: string) {
+async function postNote(page: Page, prefix: string, body: string) {
   const dialog = await compose(page, prefix, body);
-  await dialog.getByRole('button', { name: 'Post to group' }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(preview(page, body)).toBeVisible();
-}
-
-async function savePrivately(page: Page, prefix: string, body: string) {
-  const dialog = await compose(page, prefix, body);
-  await dialog.getByRole('button', { name: 'Save privately' }).click();
+  await dialog.getByRole('button', { name: 'Post note' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(preview(page, body)).toBeVisible();
 }
@@ -105,7 +97,7 @@ test.describe('shared annotation threads', () => {
     const errors = trackErrors(page);
     const ownerRequests = watchRequests(page);
     await openBook(page);
-    await postToGroup(page, P1, 'Why a single lantern?');
+    await postNote(page, P1, 'Why a single lantern?');
     await expectAligned(page, P1, 'Why a single lantern?');
 
     const { context, page: friend } = await friendReads(browser, page.context());
@@ -155,9 +147,9 @@ test.describe('shared annotation threads', () => {
     browser,
   }) => {
     await openBook(page);
-    await postToGroup(page, P1, 'Owner on the first paragraph');
+    await postNote(page, P1, 'Owner on the first paragraph');
     const { context, page: friend } = await friendReads(browser, page.context());
-    await postToGroup(friend, P2, 'Marta on the second paragraph');
+    await postNote(friend, P2, 'Marta on the second paragraph');
 
     for (const reader of [page, friend]) {
       await refresh(reader);
@@ -182,7 +174,7 @@ test.describe('shared annotation threads', () => {
   }) => {
     await openBook(page);
     const { context, page: friend } = await friendReads(browser, page.context());
-    await postToGroup(friend, P1, 'Off-topic remark');
+    await postNote(friend, P1, 'Off-topic remark');
 
     await refresh(page);
     await preview(page, 'Off-topic remark').click();
@@ -202,7 +194,7 @@ test.describe('shared annotation threads', () => {
     browser,
   }) => {
     await openBook(page);
-    await postToGroup(page, P1, 'Soon to be deleted');
+    await postNote(page, P1, 'Soon to be deleted');
     const { context, page: friend } = await friendReads(browser, page.context());
     await preview(friend, 'Soon to be deleted').click();
     await thread(friend).getByRole('textbox', { name: 'Reply' }).fill('A reply stays');
@@ -225,13 +217,13 @@ test.describe('shared annotation threads', () => {
   });
 });
 
-test.describe('connection and publishing', () => {
+test.describe('connection', () => {
   test('shared notes become read-only while the server is unreachable, then recover', async ({
     page,
     browser,
   }) => {
     await openBook(page);
-    await postToGroup(page, P1, 'Already shared');
+    await postNote(page, P1, 'Already shared');
     const { context, page: friend } = await friendReads(browser, page.context());
     await preview(friend, 'Already shared').click();
     await expect(thread(friend).getByRole('textbox', { name: 'Reply' })).toBeVisible();
@@ -240,26 +232,28 @@ test.describe('connection and publishing', () => {
     await friend.route(isApi, (route) => route.abort('connectionrefused'));
     // The open thread covers the sidebar, so the window regaining focus triggers the refresh.
     await friend.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(friend.getByText(/^Offline\. The shared notes already loaded/)).toBeVisible();
+    await expect(friend.getByText(/^Offline\. The notes already loaded/)).toBeVisible();
     // What was on screen stays; writing is off; the reader keeps working.
     await expect(preview(friend, 'Already shared')).toBeVisible();
     await expect(thread(friend).getByText(/You are offline/)).toBeVisible();
     await expect(thread(friend).getByRole('textbox', { name: 'Reply' })).toHaveCount(0);
     await friend.keyboard.press('Escape');
     const dialog = await compose(friend, P2, 'Written offline');
-    await expect(dialog.getByRole('button', { name: 'Post to group' })).toBeDisabled();
-    await dialog.getByRole('button', { name: 'Save privately' }).click();
-    await expect(preview(friend, 'Written offline')).toHaveAttribute('data-source', 'private');
+    await expect(dialog.getByRole('button', { name: 'Post note' })).toBeDisabled();
+    await expect(dialog.getByText(/^You are offline/)).toBeVisible();
 
     await friend.unroute(isApi);
-    await refresh(friend);
+    // What was being written is still there, and can be posted without doing anything about it.
+    const post = dialog.getByRole('button', { name: 'Post note' });
+    await expect(post).toBeEnabled({ timeout: 15_000 });
     await expect(friend.getByText(/^Offline\./)).toHaveCount(0);
+    await post.click();
+    await expect(preview(friend, 'Written offline')).toBeVisible();
     await context.close();
   });
 
   test('a book held here still opens when the server is down from the start', async ({ page }) => {
     await openBook(page);
-    await savePrivately(page, P1, 'Kept on this device');
 
     const isApi = (url: URL) => url.pathname.startsWith('/api/');
     await page.route(isApi, (route) => route.abort('connectionrefused'));
@@ -268,49 +262,15 @@ test.describe('connection and publishing', () => {
     await page.getByRole('list', { name: 'Books' }).getByRole('button').click();
     await page.getByRole('button', { name: 'Read', exact: true }).click();
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
-    await expectAligned(page, P1, 'Kept on this device');
+    await expect(
+      page.getByText('Offline. Notes are unavailable until you reconnect.'),
+    ).toBeVisible();
 
     // Back online with a session that has ended meanwhile, it closes again.
     await page.unroute(isApi);
     await page.context().clearCookies();
     await page.reload();
     await expect(page.getByText(/need an invitation link/)).toBeVisible();
-  });
-
-  test('private notes stay on the device until published, then become shared and local copies go', async ({
-    page,
-    browser,
-  }) => {
-    const requests = watchRequests(page);
-    await openBook(page);
-    await savePrivately(page, P1, 'My secret thought');
-    await expect(preview(page, 'My secret thought')).toHaveAttribute('data-source', 'private');
-    // Only shelf metadata has been written to the server so far.
-    const writes = requests.filter((r) => r.method !== 'GET' && !r.url.endsWith('/api/books'));
-    expect(writes).toEqual([]);
-
-    const { context, page: friend } = await friendReads(browser, page.context());
-    await expect(friend.locator('.margin-preview')).toHaveCount(0);
-
-    await page.getByRole('button', { name: 'Publish 1 private note…' }).click();
-    await expect(page.getByRole('group', { name: 'Confirm publishing' })).toContainText(
-      'visible to everyone in this library',
-    );
-    await page.getByRole('button', { name: 'Publish' }).click();
-    await expect(page.getByText('Published 1 of 1 private note.')).toBeVisible();
-    await expect(preview(page, 'My secret thought')).toHaveAttribute('data-source', 'shared');
-
-    await refresh(friend);
-    await expect(preview(friend, 'My secret thought')).toBeVisible();
-
-    // After a reload nothing is duplicated: the local copy was removed.
-    await page.reload();
-    await importFixture(page);
-    await expect(preview(page, 'My secret thought')).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /^Publish/ })).toHaveCount(0);
-    expect(epubLeaks(requests)).toEqual([]);
-    expect(apiPaths(requests)).toContain('/api/books/:id/annotations');
-    await context.close();
   });
 });
 
@@ -321,7 +281,7 @@ test.describe('access to shared notes', () => {
     claimOwnerToken,
   }) => {
     await openBook(page);
-    await postToGroup(page, P1, 'Library one only');
+    await postNote(page, P1, 'Library one only');
 
     const books = (await (await page.context().request.get(`${ORIGIN}/api/books`)).json()) as {
       books: { id: string; noteCount: number }[];

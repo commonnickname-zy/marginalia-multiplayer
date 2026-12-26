@@ -22,7 +22,7 @@ export function SignOut({ isOwner, onSignOut }: SignOutProps) {
           ? 'Make one for yourself in Members first, or ask another owner.'
           : 'The owner of the reading room can make you one.'}
       </p>
-      <p className="muted">Your books and private notes stay in this browser.</p>
+      <p className="muted">Your books stay in this browser.</p>
       <Button disabled={busy} onClick={() => void signOut()}>
         Yes, sign out
       </Button>

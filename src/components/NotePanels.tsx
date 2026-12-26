@@ -1,5 +1,5 @@
 import { useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
-import { NOTE_IMAGE } from '../../shared/api';
+import { LIMITS, NOTE_IMAGE } from '../../shared/api';
 import { useAuthorStyle } from '../annotations/authorColors';
 import { picturesIn, preparePicture } from '../annotations/images';
 import {
@@ -8,14 +8,13 @@ import {
   type NoteThread,
   type ThreadComment,
 } from '../annotations/threads';
-import { MAX_NOTE_LENGTH } from '../annotations/useNotes';
 import type { NoteImage } from '../domain/types';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import { AuthorName } from './AuthorName';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { NotePicture, PictureThumbnail } from './NotePicture';
-import { closeIcon, deleteIcon, editIcon, postIcon, privateIcon, saveIcon } from './icons';
+import { closeIcon, deleteIcon, editIcon, postIcon, saveIcon } from './icons';
 
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -48,9 +47,6 @@ interface BodyFormProps {
   submit: SubmitAction;
   initialBody?: string;
   initialImages?: NoteImage[];
-  /** A second way to submit the same text, for example saving privately instead of posting. */
-  secondary?: SubmitAction;
-  /** Disables the main button without disabling the second one. */
   submitDisabled?: boolean;
   onCancel?: () => void;
   autoFocus?: boolean;
@@ -60,7 +56,7 @@ const NO_IMAGES: NoteImage[] = [];
 
 /** A form for text and pasted pictures. It keeps its draft and shows the error if saving fails. */
 function BodyForm(props: BodyFormProps) {
-  const { label, submit, initialBody = '', secondary, submitDisabled } = props;
+  const { label, submit, initialBody = '', submitDisabled } = props;
   const initialImages = props.initialImages ?? NO_IMAGES;
   const [body, setBody] = useState(initialBody);
   const [images, setImages] = useState(initialImages);
@@ -92,11 +88,11 @@ function BodyForm(props: BodyFormProps) {
     if (!busy) void addPictures(files);
   }
 
-  async function run(action: SubmitAction['run']) {
+  async function run() {
     setBusy(true);
     setError(null);
     try {
-      await action(body, images);
+      await submit.run(body, images);
       setBody(initialBody);
       setImages(initialImages);
     } catch (cause) {
@@ -112,14 +108,14 @@ function BodyForm(props: BodyFormProps) {
       className="panel__form"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        void run(submit.run);
+        void run();
       }}
     >
       <label className="panel__label">
         {label}
         <textarea
           value={body}
-          maxLength={MAX_NOTE_LENGTH}
+          maxLength={LIMITS.noteBodyMax}
           rows={3}
           placeholder="Pictures can be pasted here too"
           autoFocus={props.autoFocus ?? false}
@@ -150,14 +146,6 @@ function BodyForm(props: BodyFormProps) {
       )}
       <div className="panel__actions">
         {props.onCancel && <IconButton icon={closeIcon} label="Cancel" onClick={props.onCancel} />}
-        {secondary && (
-          <IconButton
-            icon={secondary.icon}
-            label={secondary.label}
-            disabled={busy || empty}
-            onClick={() => void run(secondary.run)}
-          />
-        )}
         <IconButton
           type="submit"
           variant="primary"
@@ -170,13 +158,11 @@ function BodyForm(props: BodyFormProps) {
   );
 }
 
-export type NoteDestination = 'group' | 'private';
-
 export interface NoteComposerProps {
   selection: ReaderSelection;
   /** False while the server cannot be reached: posting to the group is unavailable. */
   writable: boolean;
-  onSave: (body: string, images: NoteImage[], destination: NoteDestination) => Promise<void>;
+  onSave: (body: string, images: NoteImage[]) => Promise<void>;
   onClose: () => void;
 }
 
@@ -186,27 +172,17 @@ export function NoteComposer({ selection, writable, onSave, onClose }: NoteCompo
       <PanelHeader title="New note" onClose={onClose} />
       <blockquote className="panel__quote">{selection.quote}</blockquote>
       <p className="panel__hint">
-        Posting to the group shares this passage and your note with everyone in this library. Saving
-        privately keeps it on this device only; you can publish it later.
+        Posting shares this passage and your note with everyone in this library.
       </p>
       {!writable && (
         <p className="panel__hint" role="status">
-          You are offline, so you can only save privately for now.
+          You are offline. Posting needs a connection.
         </p>
       )}
       <BodyForm
         label="Your note"
-        submit={{
-          label: 'Post to group',
-          icon: postIcon,
-          run: (body, images) => onSave(body, images, 'group'),
-        }}
+        submit={{ label: 'Post note', icon: postIcon, run: onSave }}
         submitDisabled={!writable}
-        secondary={{
-          label: 'Save privately',
-          icon: privateIcon,
-          run: (body, images) => onSave(body, images, 'private'),
-        }}
       />
     </>
   );
@@ -340,7 +316,7 @@ function CommentItem({
 
 export interface ThreadPanelProps {
   thread: NoteThread;
-  /** False while the server cannot be reached: shared threads are then read-only. */
+  /** False while the server cannot be reached: threads are then read-only. */
   writable: boolean;
   /** The library owner may remove anyone's comment. */
   isOwner: boolean;
@@ -359,8 +335,6 @@ export function ThreadPanel({
   onDelete,
   onClose,
 }: ThreadPanelProps) {
-  const shared = thread.source === 'shared';
-  const canWrite = !shared || writable;
   const liveCount = thread.comments.filter((comment) => !comment.deleted).length;
   return (
     <>
@@ -372,22 +346,21 @@ export function ThreadPanel({
         }
         onClose={onClose}
       />
-      {!shared && <p className="panel__hint">Private: this note is only on this device.</p>}
       <blockquote className="panel__quote">{thread.quote}</blockquote>
       <ol className="thread">
         {thread.comments.map((comment) => (
           <CommentItem
             key={comment.id}
             comment={comment}
-            canEdit={shared && writable && comment.mine}
-            canDelete={shared && writable && (comment.mine || isOwner)}
+            canEdit={writable && comment.mine}
+            canDelete={writable && (comment.mine || isOwner)}
             isLastLive={liveCount === 1}
             onEdit={(body, images) => onEdit(comment, body, images)}
             onDelete={() => onDelete(comment)}
           />
         ))}
       </ol>
-      {canWrite ? (
+      {writable ? (
         <BodyForm label="Reply" submit={{ label: 'Post reply', icon: postIcon, run: onReply }} />
       ) : (
         <p className="panel__hint" role="status">

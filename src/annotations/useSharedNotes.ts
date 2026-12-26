@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AnnotationDto, CommentDto } from '../../shared/api';
+import { LIMITS, type AnnotationDto, type CommentDto } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
 import type { NoteImage } from '../domain/types';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import { imagesForServer, newImagesForServer } from './images';
 import { passageForServer } from './passage';
-import { cleanBody } from './useNotes';
 
 export type SharedNotesApi = Pick<
   ApiClient,
@@ -36,8 +35,20 @@ export interface UseSharedNotes {
   removeComment: (commentId: string) => Promise<void>;
 }
 
+/** Trims and checks note text; throws a message fit to show the writer. */
+function cleanBody(body: string, images: readonly NoteImage[]): string {
+  const trimmed = body.trim();
+  if (!trimmed && images.length === 0) throw new Error('Write something first.');
+  if (trimmed.length > LIMITS.noteBodyMax) {
+    throw new Error(`Keep it under ${LIMITS.noteBodyMax} characters.`);
+  }
+  return trimmed;
+}
+
 /** Events that fire together (focus and visibility) share one refresh. */
 const EVENT_REFRESH_GAP_MS = 1000;
+/** While the server is out of reach, posting is off: ask again this often, for whoever is waiting. */
+const OFFLINE_RETRY_MS = 10_000;
 
 const replaceComment = (annotations: AnnotationDto[], comment: CommentDto): AnnotationDto[] =>
   annotations.map((annotation) =>
@@ -52,7 +63,7 @@ const replaceComment = (annotations: AnnotationDto[], comment: CommentDto): Anno
 /**
  * The group's shared notes for one book. Always read fresh from the server (on open, when the
  * window regains focus, and after every write), never cached on the device: when the server
- * cannot be reached the notes already on screen stay visible but become read-only.
+ * cannot be reached the notes already on screen stay visible but become read-only, until it can.
  */
 export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNotes {
   const [annotations, setAnnotations] = useState<AnnotationDto[]>([]);
@@ -89,9 +100,7 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
         setError(null);
       } else {
         setStatus('error');
-        setError(
-          isApiError(cause) ? cause.message : 'Shared notes could not be loaded. Try again.',
-        );
+        setError(isApiError(cause) ? cause.message : 'The notes could not be loaded. Try again.');
       }
     }
   }, [api, bookId]);
@@ -118,6 +127,12 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
       document.removeEventListener('visibilitychange', onEvent);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (status !== 'offline') return;
+    const timer = setInterval(() => void refresh(), OFFLINE_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [status, refresh]);
 
   /** Runs a write; a lost connection flips to read-only, any success refreshes the thread list. */
   const write = useCallback(

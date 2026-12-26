@@ -17,7 +17,7 @@ const percent = (fraction: number) => `${(fraction * 100).toFixed(3)}%`;
 
 /**
  * A narrow strip at the left edge of the reading surface that stands for the whole book: the
- * visible part, images and comments. Click or drag to jump. Pointer-only, so hidden from
+ * visible part, chapters, images and comments. Click or drag to jump. Pointer-only, so hidden from
  * assistive technology; keyboard users have the chapter list.
  */
 export function OverviewStrip({ adapter, ready, threads }: OverviewStripProps) {
@@ -74,6 +74,9 @@ export function OverviewStrip({ adapter, ready, threads }: OverviewStripProps) {
     >
       {overview && (
         <>
+          {overview.chapters.map((at) => (
+            <span key={at} className="overview__chapter" style={{ top: percent(at) }} />
+          ))}
           <div
             className="overview__viewport"
             style={{
@@ -91,7 +94,6 @@ export function OverviewStrip({ adapter, ready, threads }: OverviewStripProps) {
               <span
                 key={mark.id}
                 className="overview__mark"
-                data-source={thread.source}
                 style={{ top: percent(mark.at), ...authorStyle(thread) }}
               />
             );

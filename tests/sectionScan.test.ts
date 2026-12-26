@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseSection, scanSection, textOffsetOfRangeStart } from '../src/reader/sectionScan';
+import {
+  parseSection,
+  scanSection,
+  startOfFragment,
+  textOffsetOfRangeStart,
+} from '../src/reader/sectionScan';
 
 const XHTML = `<?xml version="1.0"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
@@ -26,6 +31,16 @@ describe('scanSection', () => {
     );
     expect(scan.textLength).toBe(6);
     expect(scan.imageOffsets).toEqual([6]);
+  });
+
+  it('finds where a chapter named by a fragment starts', () => {
+    const doc = parseSection(XHTML.replace('<p>Second', '<p id="two">Second'));
+    expect(startOfFragment(doc, 'two')).toEqual({ textOffset: 11, imagesBefore: 1 });
+    const accented = parseSection(XHTML.replace('<p>Second', '<p id="zw\u00f6lf">Second'));
+    expect(startOfFragment(accented, 'zw%C3%B6lf').textOffset).toBe(11);
+    // Links without a fragment, and broken ones, open the file at its start.
+    expect(startOfFragment(doc, '')).toEqual({ textOffset: 0, imagesBefore: 0 });
+    expect(startOfFragment(doc, 'gone')).toEqual({ textOffset: 0, imagesBefore: 0 });
   });
 
   it('measures the offset of a range start in the same units', () => {

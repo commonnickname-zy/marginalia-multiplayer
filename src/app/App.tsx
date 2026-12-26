@@ -2,7 +2,6 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
 import { AuthorColorsProvider, AuthorName } from '../components/AuthorName';
-import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/noteRepository';
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
 import { ColorPicker } from '../components/ColorPicker';
 import { HeaderPanel } from '../components/HeaderPanel';
@@ -38,8 +37,6 @@ export interface AppProps {
   /** Called after the session has ended, so the caller can show the signed-out screen. */
   onSignedOut: () => void;
   createReader?: () => ReaderAdapter;
-  /** Defaults to IndexedDB; tests inject an in-memory repository. */
-  noteRepository?: NoteRepository;
   /** Defaults to IndexedDB and EPUB.js; tests inject in-memory replacements. */
   library?: Partial<LibraryServices>;
 }
@@ -50,10 +47,8 @@ export function App({
   onMeChange,
   onSignedOut,
   createReader = createEpubJsReader,
-  noteRepository,
   library,
 }: AppProps) {
-  const [notes] = useState<NoteRepository>(() => noteRepository ?? new IndexedDbNoteRepository());
   const [shelfCache] = useState(() => new IndexedDbShelfCache());
   const [services] = useState<LibraryServices>(() => ({
     shelf: new ApiShelfRepository(api, shelfCache),
@@ -63,7 +58,7 @@ export function App({
     shareThumbnail: createThumbnailSharer(api, readEpubCover),
     ...library,
   }));
-  const shelf = useLibrary(services, notes);
+  const shelf = useLibrary(services);
   const { refresh, addFromFile } = shelf;
 
   const addCounter = useRef(0);
@@ -169,7 +164,6 @@ export function App({
         book={openBook}
         localBooks={services.localBooks}
         preferencesRepository={services.preferences}
-        noteRepository={notes}
         api={api}
         me={me}
         createReader={createReader}

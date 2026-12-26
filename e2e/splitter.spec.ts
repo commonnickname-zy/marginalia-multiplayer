@@ -41,7 +41,7 @@ async function addNote(page: Page, prefix: string, body: string) {
   await page.getByRole('button', { name: 'Add note' }).click();
   const dialog = page.getByRole('dialog', { name: 'New note' });
   await dialog.getByRole('textbox', { name: 'Your note' }).fill(body);
-  await dialog.getByRole('button', { name: 'Save privately' }).click();
+  await dialog.getByRole('button', { name: 'Post note' }).click();
   await expect(page.locator('.margin-preview', { hasText: body })).toBeVisible();
 }
 

@@ -25,12 +25,12 @@ const onScreen = async (page: Page, prefix: string) => {
   return at !== null && at > -0.02 && at < 0.9;
 };
 
-async function addNote(page: Page, prefix: string, body: string, button: string) {
+async function addNote(page: Page, prefix: string, body: string) {
   await selectParagraph(page, prefix);
   await page.getByRole('button', { name: 'Add note' }).click();
   const dialog = page.getByRole('dialog', { name: 'New note' });
   await dialog.getByRole('textbox', { name: 'Your note' }).fill(body);
-  await dialog.getByRole('button', { name: button }).click();
+  await dialog.getByRole('button', { name: 'Post note' }).click();
   await expect(page.locator('.margin-preview', { hasText: body })).toBeVisible();
 }
 
@@ -38,7 +38,7 @@ test('the arrows do not cover "Add note"', async ({ page }) => {
   await page.goto('/');
   await importFixture(page);
   await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
-  await addNote(page, CH1_FIRST, 'A first note', 'Save privately');
+  await addNote(page, CH1_FIRST, 'A first note');
 
   // Whatever line is selected, at the very top of the surface or the bottom, the action is free.
   const paragraphs = await page.evaluate(() => {
@@ -106,11 +106,11 @@ test('previous and next walk every note in book order', async ({ page }) => {
 
   // Written out of book order.
   await chapters.getByRole('button', { name: CH3_TITLE }).click();
-  await addNote(page, CH3_FIRST, 'Third in the book', 'Post to group');
+  await addNote(page, CH3_FIRST, 'Third in the book');
   await chapters.getByRole('button', { name: 'The Lamplighter' }).click();
-  await addNote(page, CH1_FIRST, 'First in the book', 'Save privately');
+  await addNote(page, CH1_FIRST, 'First in the book');
   await chapters.getByRole('button', { name: 'The Ledger of Small Things' }).click();
-  await addNote(page, CH2_FIRST, 'Second in the book', 'Save privately');
+  await addNote(page, CH2_FIRST, 'Second in the book');
   await chapters.getByRole('button', { name: 'The Lamplighter' }).click();
   await expect.poll(() => onScreen(page, CH1_FIRST)).toBe(true);
 

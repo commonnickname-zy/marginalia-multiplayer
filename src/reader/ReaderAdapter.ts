@@ -77,6 +77,16 @@ export interface OutlineSection {
   textLength: number;
   /** Text offset of each image in the chapter, in document order. */
   imageOffsets: number[];
+  /**
+   * Where chapters of the table of contents start in this file: none for a file that only carries
+   * one on, several for a file that holds more than one.
+   */
+  chapterStarts: ChapterStart[];
+}
+
+export interface ChapterStart {
+  textOffset: number;
+  imagesBefore: number;
 }
 
 /** A rendered chapter's place in the scrolling content (px; tops are section-relative). */

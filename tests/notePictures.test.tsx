@@ -41,17 +41,13 @@ describe('pasting into a new note', () => {
 
   it('shows the picture, which can be posted without any text', async () => {
     const { onSave, user } = compose();
-    const post = screen.getByRole('button', { name: 'Post to group' });
+    const post = screen.getByRole('button', { name: 'Post note' });
     expect(post).toBeDisabled();
     expect(paste([file()])).toBe(false);
     const picture = await screen.findByRole('img', { name: 'Picture 1' });
     await waitFor(() => expect(picture).toHaveAttribute('src', 'blob:picture'));
     await user.click(post);
-    expect(onSave).toHaveBeenCalledExactlyOnceWith(
-      '',
-      [expect.objectContaining({ id: 'p1' })],
-      'group',
-    );
+    expect(onSave).toHaveBeenCalledExactlyOnceWith('', [expect.objectContaining({ id: 'p1' })]);
   });
 
   it('lets a picture be taken out again', async () => {
@@ -60,8 +56,8 @@ describe('pasting into a new note', () => {
     await screen.findByRole('img', { name: 'Picture 2' });
     await user.click(screen.getByRole('button', { name: 'Remove picture 1' }));
     expect(screen.getAllByRole('img')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: 'Save privately' }));
-    expect(onSave).toHaveBeenCalledWith('', [expect.objectContaining({ id: 'p2' })], 'private');
+    await user.click(screen.getByRole('button', { name: 'Post note' }));
+    expect(onSave).toHaveBeenCalledWith('', [expect.objectContaining({ id: 'p2' })]);
   });
 
   it('leaves text alone, also when a picture of it comes along', () => {
@@ -92,7 +88,7 @@ describe('pasting into a new note', () => {
     onSave.mockRejectedValueOnce(new Error('Could not reach the server.'));
     paste([file()]);
     await screen.findByRole('img');
-    await user.click(screen.getByRole('button', { name: 'Post to group' }));
+    await user.click(screen.getByRole('button', { name: 'Post note' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
     expect(screen.getByRole('img', { name: 'Picture 1' })).toBeInTheDocument();
   });
@@ -117,10 +113,10 @@ const comment = (extra: Partial<ThreadComment> = {}): ThreadComment => ({
 });
 
 describe('a thread with pictures', () => {
-  function open(comments: ThreadComment[], source: NoteThread['source'] = 'shared') {
+  function open(comments: ThreadComment[]) {
     const onEdit = vi.fn(async () => undefined);
     const thread: NoteThread = {
-      ...{ id: 't', source, cfiRange: 'cfi', quote: 'q', createdAt: '2030-01-01T00:00:00Z' },
+      ...{ id: 't', cfiRange: 'cfi', quote: 'q', createdAt: '2030-01-01T00:00:00Z' },
       ...{ authorKey: 'me', pseudonym: 'Marta', color: null, comments },
     };
     render(
@@ -142,11 +138,6 @@ describe('a thread with pictures', () => {
     const [first] = screen.getAllByRole('img', { name: 'Picture from Marta' });
     expect(first).toHaveAttribute('src', imagePath('a'));
     expect(first!.closest('a')).toHaveAttribute('href', imagePath('a'));
-  });
-
-  it('shows the pictures of a private note from this device', async () => {
-    open([comment({ images: [{ id: 'a', width: 1, height: 1, blob: file() }] })], 'private');
-    await waitFor(() => expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:picture'));
   });
 
   it('lets an edit remove, keep and add pictures', async () => {

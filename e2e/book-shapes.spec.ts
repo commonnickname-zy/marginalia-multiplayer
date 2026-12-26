@@ -38,7 +38,7 @@ test('a paragraph followed by a rule, with invisible characters, can be shared',
   await page.getByRole('button', { name: 'Add note' }).click();
   const dialog = page.getByRole('dialog', { name: 'New note' });
   await dialog.getByRole('textbox', { name: 'Your note' }).fill('On the rule');
-  await dialog.getByRole('button', { name: 'Post to group' }).click();
+  await dialog.getByRole('button', { name: 'Post note' }).click();
   await expect(dialog).toHaveCount(0);
 
   await page.reload();
@@ -112,4 +112,31 @@ test('search leaves out text the book hides', async ({ page }) => {
   await box.fill('zeppelin');
   await box.press('Enter');
   await expect(page.getByRole('region', { name: 'Search results' })).toContainText('No matches');
+});
+
+test('the strip has a border at each chapter of the list, not at each file', async ({ page }) => {
+  await openBook(page);
+  const strip = page.locator('.overview');
+  const borders = strip.locator('.overview__chapter');
+  // Six files; the first of the four chapters starts at the very top.
+  await expect(borders).toHaveCount(3);
+
+  /** How far the visible part begins from a border, as a fraction of the book. */
+  const distance = (index: number) =>
+    strip.evaluate((element, i) => {
+      const top = (selector: string, at = 0) =>
+        element.querySelectorAll(selector)[at]!.getBoundingClientRect().top;
+      return (
+        Math.abs(top('.overview__viewport') - top('.overview__chapter', i)) / element.clientHeight
+      );
+    }, index);
+  // "Coda" starts inside a file, so its place there is estimated from the text before it.
+  for (const [index, name, tolerance] of [
+    [1, 'Part Two', 0.005],
+    [2, 'Coda', 0.03],
+    [0, 'Plates', 0.005],
+  ] as const) {
+    await chapter(page, name).click();
+    await expect.poll(() => distance(index), { message: name }).toBeLessThan(tolerance);
+  }
 });

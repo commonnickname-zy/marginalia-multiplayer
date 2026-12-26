@@ -2,12 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
-import type { LocalNote } from '../src/domain/types';
-import { FakeReader, MemoryNoteRepository, fakeApi, memoryLibrary, readerMe } from './fakeReader';
+import { ApiError } from '../src/api/client';
+import { FakeReader, memoryLibrary, readerMe } from './fakeReader';
+import { fakeSharedServer, type SeedThread } from './fakeServer';
 
 vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async () => 'a'.repeat(64)) }));
-
-const SHA = 'a'.repeat(64);
 
 function rect(top: number, bottom: number, left: number, right: number): DOMRect {
   return {
@@ -34,26 +33,22 @@ function stubGeometry() {
   });
 }
 
-const note = (id: string, cfiRange: string, overrides: Partial<LocalNote> = {}): LocalNote => ({
+const note = (id: string, cfiRange: string, overrides: Partial<SeedThread> = {}): SeedThread => ({
   id,
-  fileSha256: SHA,
   cfiRange,
-  quote: `quote of ${id}`,
-  pseudonym: 'You',
+  author: { id: 'ada-id', pseudonym: 'Ada' },
   body: `Body of ${id}`,
-  createdAt: '2024-01-01T00:00:00.000Z',
-  replies: [],
   ...overrides,
 });
 
 describe('margin notes', () => {
   let reader: FakeReader;
-  let repository: MemoryNoteRepository;
+  let shared: ReturnType<typeof fakeSharedServer>;
 
   beforeEach(() => {
     stubGeometry();
     reader = new FakeReader();
-    repository = new MemoryNoteRepository();
+    shared = fakeSharedServer(readerMe);
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -61,12 +56,11 @@ describe('margin notes', () => {
     const user = userEvent.setup();
     render(
       <App
-        api={fakeApi()}
+        api={shared.api}
         me={readerMe}
         onMeChange={() => undefined}
         onSignedOut={() => undefined}
         createReader={() => reader}
-        noteRepository={repository}
         library={memoryLibrary()}
       />,
     );
@@ -96,25 +90,18 @@ describe('margin notes', () => {
     const textbox = within(dialog).getByRole('textbox', { name: 'Your note' });
     expect(textbox).toHaveFocus();
     await user.type(textbox, 'Lovely line');
-    await user.click(within(dialog).getByRole('button', { name: 'Save privately' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Post note' }));
 
     const preview = await screen.findByRole('button', { name: /Lovely line/ });
     expect(preview).toHaveStyle({ top: '300px' });
     await waitFor(() => expect(preview).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(reader.clearSelection).toHaveBeenCalled();
-    expect(repository.notes).toHaveLength(1);
-    expect(repository.notes[0]).toMatchObject({
-      fileSha256: SHA,
-      cfiRange: 'cfi-a',
-      quote: 'A quote',
-      prefix: 'p',
-      body: 'Lovely line',
-      pseudonym: 'Reader One',
-    });
-    expect(reader.setHighlights).toHaveBeenLastCalledWith([
-      { id: repository.notes[0]!.id, cfiRange: 'cfi-a' },
-    ]);
+    expect(shared.server.annotations).toHaveLength(1);
+    const stored = shared.server.annotations[0]!;
+    expect(stored).toMatchObject({ cfiRange: 'cfi-a', quote: 'A quote', prefix: 'p' });
+    expect(stored.comments[0]).toMatchObject({ body: 'Lovely line', pseudonym: 'Reader One' });
+    expect(reader.setHighlights).toHaveBeenLastCalledWith([{ id: stored.id, cfiRange: 'cfi-a' }]);
   });
 
   it('offers "Add note" only while text is selected, and shows the quote as plain text', async () => {
@@ -135,26 +122,24 @@ describe('margin notes', () => {
 
   it('keeps the draft and reports an error when saving fails', async () => {
     reader.anchorTops.set('cfi-a', 300);
-    repository.failNextAdd = true;
+    shared.api.createAnnotation.mockRejectedValueOnce(
+      new ApiError(429, 'rate_limited', 'Too many requests. Try again in a minute.'),
+    );
     const user = await openBook();
 
     act(() => reader.selectionListener?.({ cfiRange: 'cfi-a', quote: 'A quote' }));
     await user.click(await screen.findByRole('button', { name: 'Add note' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByRole('textbox'), 'Keep me');
-    await user.click(within(dialog).getByRole('button', { name: 'Save privately' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Post note' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('disk full');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Too many requests');
     expect(within(dialog).getByRole('textbox')).toHaveValue('Keep me');
     expect(previews()).toHaveLength(0);
   });
 
-  it('shows saved notes for this book at their passages and follows layout changes', async () => {
-    repository.notes = [
-      note('n1', 'cfi-1'),
-      { ...note('other', 'cfi-1'), fileSha256: 'b'.repeat(64) },
-      note('far', 'cfi-far'),
-    ];
+  it('shows notes at their passages and follows layout changes', async () => {
+    [note('n1', 'cfi-1'), note('far', 'cfi-far')].forEach(shared.seed);
     reader.anchorTops.set('cfi-1', 300);
     reader.anchorTops.set('cfi-far', 2000); // scrolled far out of view
     await openBook();
@@ -172,12 +157,12 @@ describe('margin notes', () => {
   });
 
   it('slides previews in and out at the edges: mounted while any part is visible, never moved', async () => {
-    repository.notes = [
+    [
       note('top', 'cfi-top'),
       note('gone', 'cfi-gone'),
       note('bottom', 'cfi-bottom'),
       note('below', 'cfi-below'),
-    ];
+    ].forEach(shared.seed);
     // The surface spans 50..850, all of it for notes (they pass under the arrows); a preview is 68 tall.
     reader.anchorTops.set('cfi-gone', -90); // its preview ends at -22: no visible part
     reader.anchorTops.set('cfi-top', -8); // it ends at 60: 10 px visible
@@ -201,7 +186,7 @@ describe('margin notes', () => {
   });
 
   it('keeps adjacent previews from overlapping', async () => {
-    repository.notes = [note('n1', 'cfi-1'), note('n2', 'cfi-2')];
+    [note('n1', 'cfi-1'), note('n2', 'cfi-2')].forEach(shared.seed);
     reader.anchorTops.set('cfi-1', 300);
     reader.anchorTops.set('cfi-2', 310);
     await openBook();
@@ -212,11 +197,11 @@ describe('margin notes', () => {
   });
 
   it('collapses a dense paragraph into a stack that opens every note', async () => {
-    repository.notes = Array.from({ length: 20 }, (_, i) => {
+    Array.from({ length: 20 }, (_, i) => {
       const id = `n${String(i).padStart(2, '0')}`;
       reader.anchorTops.set(`cfi-${id}`, 300);
       return note(id, `cfi-${id}`);
-    });
+    }).forEach(shared.seed);
     const user = await openBook();
 
     const stack = await screen.findByRole('button', { name: '11 more notes here' });
@@ -229,7 +214,7 @@ describe('margin notes', () => {
   });
 
   it('opens a thread with the keyboard, accepts a reply, and Escape returns focus', async () => {
-    repository.notes = [note('n1', 'cfi-1')];
+    [note('n1', 'cfi-1')].forEach(shared.seed);
     reader.anchorTops.set('cfi-1', 300);
     const user = await openBook();
 
@@ -243,7 +228,7 @@ describe('margin notes', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Reply' }), 'I agree');
     await user.click(within(dialog).getByRole('button', { name: 'Post reply' }));
     expect(await within(dialog).findByText('I agree')).toBeInTheDocument();
-    expect(repository.notes[0]!.replies).toHaveLength(1);
+    expect(shared.server.annotations[0]!.comments).toHaveLength(2);
     expect(preview).toHaveTextContent('1 reply');
     // The preview keeps its position and size while the thread is open.
     expect(preview).toHaveStyle({ top: '300px', height: '68px' });
@@ -254,7 +239,7 @@ describe('margin notes', () => {
   });
 
   it('closes the thread on a click outside and via the close button', async () => {
-    repository.notes = [note('n1', 'cfi-1')];
+    [note('n1', 'cfi-1')].forEach(shared.seed);
     reader.anchorTops.set('cfi-1', 300);
     const user = await openBook();
 
@@ -269,9 +254,13 @@ describe('margin notes', () => {
 
   it('renders note text as plain text', async () => {
     const hostile = '<img src=x onerror=alert(1)>';
-    repository.notes = [
-      note('n1', 'cfi-1', { body: hostile, quote: hostile, pseudonym: '<b>mallory</b>' }),
-    ];
+    [
+      note('n1', 'cfi-1', {
+        body: hostile,
+        quote: hostile,
+        author: { id: 'm', pseudonym: '<b>mallory</b>' },
+      }),
+    ].forEach(shared.seed);
     reader.anchorTops.set('cfi-1', 300);
     const user = await openBook();
 
@@ -281,7 +270,7 @@ describe('margin notes', () => {
   });
 
   it('reports notes whose passage cannot be found, without throwing', async () => {
-    repository.notes = [note('n1', 'cfi-bogus'), note('n2', 'cfi-2')];
+    [note('n1', 'cfi-bogus'), note('n2', 'cfi-2')].forEach(shared.seed);
     reader.unresolvedCfis.add('cfi-bogus');
     reader.anchorTops.set('cfi-2', 300);
     await openBook();
@@ -291,7 +280,7 @@ describe('margin notes', () => {
   });
 
   it('does not report notes in chapters that are simply not rendered', async () => {
-    repository.notes = [note('n1', 'cfi-elsewhere')];
+    [note('n1', 'cfi-elsewhere')].forEach(shared.seed);
     await openBook();
 
     await waitFor(() => expect(reader.measureAnchors).toHaveBeenCalled());

@@ -1,24 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { MeResponse } from '../../shared/api';
-import type { NoteRepository } from '../annotations/noteRepository';
-import { publishNotes } from '../annotations/publishNotes';
-import { mergeThreads, privateToThreads, sharedToThreads } from '../annotations/threads';
+import { toThreads } from '../annotations/threads';
 import { useCommentNavigation } from '../annotations/useCommentNavigation';
 import { CommentNav } from '../components/CommentNav';
-import { useNotes } from '../annotations/useNotes';
 import { useSharedNotes, type SharedNotesApi } from '../annotations/useSharedNotes';
 import { MarginNotes } from '../components/MarginNotes';
 import { NotesSplitter } from '../components/NotesSplitter';
 import { RefreshNotes } from '../components/RefreshNotes';
 import type { HeaderRenderer } from '../components/AppHeader';
-import type { NoteDestination } from '../components/NotePanels';
 import { SharedNotesPanel } from '../components/SharedNotesPanel';
 import { TocList } from '../components/TocList';
 import { ReaderSettings } from '../components/ReaderSettings';
 import { OverviewStrip } from '../overview/OverviewStrip';
 import { SearchPanel } from '../components/SearchPanel';
 import { useSearch } from '../search/useSearch';
-import type { NoteImage, ShelfBook } from '../domain/types';
+import type { ShelfBook } from '../domain/types';
 import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
 import type { ChapterColors, ReaderAdapter } from '../reader/ReaderAdapter';
@@ -35,7 +31,6 @@ export interface ReaderViewProps {
   initialCfi: string | undefined;
   createReader: () => ReaderAdapter;
   colors: ChapterColors | null;
-  noteRepository: NoteRepository;
   api: SharedNotesApi;
   /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
   me: MeResponse;
@@ -51,7 +46,6 @@ export function ReaderView({
   initialCfi,
   createReader,
   colors,
-  noteRepository,
   api,
   me,
   preferencesRepository,
@@ -62,7 +56,6 @@ export function ReaderView({
   const [preferences, setPreferences] = useState(() => loadReaderSettings(memberId));
   const [notesWidth, setNotesWidth] = useState(() => loadNotesWidth(memberId));
   const reader = useReader(blob, preferences, colors, createReader, initialCfi);
-  const notes = useNotes(book.fileSha256, noteRepository, me.member.pseudonym);
   const shared = useSharedNotes(api, book.id);
   usePersistedReading(preferencesRepository, book.fileSha256, reader.location, initialCfi);
 
@@ -71,12 +64,8 @@ export function ReaderView({
   useWheelScroll(marginRef, adapter);
   useScrollbarWidth();
   const threads = useMemo(
-    () =>
-      mergeThreads(
-        sharedToThreads(shared.annotations, memberId),
-        privateToThreads(notes.notes, memberId),
-      ),
-    [shared.annotations, notes.notes, memberId],
+    () => toThreads(shared.annotations, memberId),
+    [shared.annotations, memberId],
   );
   useEffect(() => {
     adapter?.setHighlights(threads.map(({ id, cfiRange }) => ({ id, cfiRange })));
@@ -84,23 +73,7 @@ export function ReaderView({
   const navigation = useCommentNavigation(adapter, reader.status === 'ready', threads);
   const search = useSearch(adapter, threads);
 
-  async function addNote(
-    selection: Parameters<typeof notes.addNote>[0],
-    body: string,
-    images: NoteImage[],
-    destination: NoteDestination,
-  ): Promise<string> {
-    if (destination === 'group') return shared.addNote(selection, body, images);
-    return (await notes.addNote(selection, body, images)).id;
-  }
-
-  async function publishPrivateNotes() {
-    const outcome = await publishNotes(api, book.id, notes.notes, notes.removeNote);
-    await shared.refresh();
-    return outcome;
-  }
-
-  const errorMessage = notice ?? reader.error ?? notes.loadError;
+  const errorMessage = notice ?? reader.error;
 
   return (
     <div className="app-shell" style={{ '--notes-width': `${notesWidth}px` } as CSSProperties}>
@@ -146,8 +119,6 @@ export function ReaderView({
           status={shared.status}
           error={shared.error}
           sharedCount={shared.annotations.length}
-          privateCount={notes.notes.length}
-          onPublish={publishPrivateNotes}
         />
       </div>
 
@@ -190,16 +161,11 @@ export function ReaderView({
           openRequest={navigation.openRequest}
           writable={shared.writable}
           isOwner={me.member.role === 'owner'}
-          onAddNote={addNote}
-          onReply={(thread, body, images) =>
-            thread.source === 'shared'
-              ? shared.addReply(thread.id, body, images)
-              : notes.addReply(thread.id, body, images)
+          onAddNote={shared.addNote}
+          onReply={(thread, body, images) => shared.addReply(thread.id, body, images)}
+          onEdit={(_thread, comment, body, images) =>
+            shared.editComment(comment.id, comment.version, body, images)
           }
-          onEdit={async (_thread, comment, body, images) => {
-            if (comment.version === null) throw new Error('Private notes cannot be edited.');
-            await shared.editComment(comment.id, comment.version, body, images);
-          }}
           onDelete={(_thread, comment) => shared.removeComment(comment.id)}
         />
       </aside>

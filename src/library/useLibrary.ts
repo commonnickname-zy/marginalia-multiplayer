@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS, plainText } from '../../shared/api';
 import { ApiError } from '../api/client';
-import type { NoteRepository } from '../annotations/noteRepository';
 import { sha256Hex } from '../books/hash';
 import type { ShelfBook } from '../domain/types';
 import type { EpubMetadata } from '../reader/epubMetadata';
@@ -58,7 +57,7 @@ const fallbackTitle = (file: File) =>
 const failureMessage = (cause: unknown, fallback: string) =>
   cause instanceof ReaderError || cause instanceof ApiError ? cause.message : fallback;
 
-export function useLibrary(services: LibraryServices, notes: NoteRepository): Library {
+export function useLibrary(services: LibraryServices): Library {
   const { shelf, localBooks, readMetadata } = services;
   const [entries, setEntries] = useState<ShelfEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,18 +74,14 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
 
   const refresh = useCallback(async () => {
     try {
-      const [listing, hashes, counts] = await Promise.all([
-        shelf.list(),
-        localBooks.listHashes(),
-        notes.countsByBook(),
-      ]);
+      const [listing, hashes] = await Promise.all([shelf.list(), localBooks.listHashes()]);
       const held = new Set(hashes);
       if (!mounted.current) return;
       setEntries(
         listing.books.map((book) => ({
           book,
           onDevice: held.has(book.fileSha256),
-          noteCount: (book.noteCount ?? 0) + (counts[book.fileSha256] ?? 0),
+          noteCount: book.noteCount ?? 0,
         })),
       );
       setOffline(listing.offline);
@@ -98,7 +93,7 @@ export function useLibrary(services: LibraryServices, notes: NoteRepository): Li
     } finally {
       if (mounted.current) setLoading(false);
     }
-  }, [shelf, localBooks, notes]);
+  }, [shelf, localBooks]);
 
   useEffect(() => {
     void refresh();

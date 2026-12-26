@@ -76,40 +76,12 @@ export interface LocalBook {
   author?: string;
 }
 
-/**
- * A picture in a note. With `blob` the bytes are on this device (just pasted, or in a private note);
- * without, the server has them.
- */
+/** A picture in a note. A new one has its bytes with it; of any other the server has them. */
 export interface NoteImage {
   id: string;
   width: number;
   height: number;
   blob?: Blob;
-}
-
-/** A reply inside a local-only thread. `body` is plain text. */
-export interface LocalReply {
-  id: string;
-  pseudonym: string;
-  body: string;
-  images?: NoteImage[];
-  createdAt: IsoTimestamp;
-}
-
-/** Device-local prototype note (Stage 2): an annotation and its thread, keyed by EPUB hash. */
-export interface LocalNote {
-  id: string;
-  fileSha256: FileSha256;
-  cfiRange: string;
-  quote: string;
-  prefix?: string;
-  suffix?: string;
-  pseudonym: string;
-  /** Plain text of the root note. */
-  body: string;
-  images?: NoteImage[];
-  createdAt: IsoTimestamp;
-  replies: LocalReply[];
 }
 
 /** Where this device stopped reading a book. Never synchronized. */

@@ -1,6 +1,5 @@
 import { LIMITS, plainText } from '../../shared/api';
 
-/** A passage, however it was captured (a live selection or a saved private note). */
 export interface PassageFields {
   cfiRange: string;
   quote: string;

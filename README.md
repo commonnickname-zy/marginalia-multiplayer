@@ -17,11 +17,10 @@ With a theme other than the default, a book's own text and background colours gi
 
 ### Shared notes
 
-- A new note has two buttons. **Post to group** shares the quoted passage and your text with everyone in the library. **Save privately** keeps it on this device only, as before (private previews are marked "Private").
-- Group notes are threads: anyone can reply. You can edit your own comments (shown as "(edited)"; a stale edit is refused with a conflict message instead of overwriting). You can delete your own comments, and the library owner can remove anyone's. A deleted comment leaves a "This comment was deleted." placeholder when replies remain, and its text is erased on the server; deleting the last comment removes the thread.
+- **Post note** shares the quoted passage and your text with everyone in the library. There are no private notes: whoever wants some can keep a library of their own.
+- Notes are threads: anyone can reply. You can edit your own comments (shown as "(edited)"; a stale edit is refused with a conflict message instead of overwriting). You can delete your own comments, and the library owner can remove anyone's. A deleted comment leaves a "This comment was deleted." placeholder when replies remain, and its text is erased on the server; deleting the last comment removes the thread.
 - Each writer has a colour, on their name, their notes and their marks in the overview strip. Click your own name in the header to pick one: it is stored with your member record (`PATCH /api/me`) and everyone in the library sees it. Until you do, it follows from your member id. A theme makes it lighter or darker where it could not be read. Pseudonyms, quotes and comments are rendered as plain text.
-- **Publish**: when a book has private notes, the sidebar offers "Publish N private notes…". After confirmation they are sent with their replies, then removed from this device. Each note keeps its id, so repeating an interrupted publish does not duplicate anything.
-- Shared notes are read fresh from the server when a book opens, when the window regains focus, via **Refresh notes** in the header, and after every write. There is no live push. Shared notes are held in memory only, never cached on the device; when the server cannot be reached the notes already on screen stay visible but become read-only (no post, reply, edit or delete) until the next successful refresh, while private notes keep working.
+- Notes are read fresh from the server when a book opens, when the window regains focus, via **Refresh notes** in the header, and after every write. There is no live push. They are held in memory only, never cached on the device; when the server cannot be reached the notes already on screen stay visible but become read-only (no post, reply, edit or delete) until the next successful refresh. A draft stays in its window meanwhile.
 - Passages are anchored by EPUB CFI range with the quote for context. Previews are placed from the currently rendered range, so a note whose passage cannot be found is reported rather than shown in the wrong place.
 
 #### Notes API
@@ -105,7 +104,7 @@ npm run db:bootstrap -- --member "Pseudonym"
 
 ### Pictures in notes
 
-Paste a picture into a note, a reply or an edit: up to four each. The browser redraws it, so nothing hidden in the file (such as where a photo was taken) goes along, and shrinks it until it is at most 100 KB: it stays a PNG if that is small enough and becomes a JPEG if not. Only still pictures; GIFs are refused for now. Pictures are saved in the same request as their note, are erased with it, and are served to signed-in members only. In a private note they stay on the device until it is published.
+Paste a picture into a note, a reply or an edit: up to four each. The browser redraws it, so nothing hidden in the file (such as where a photo was taken) goes along, and shrinks it until it is at most 100 KB: it stays a PNG if that is small enough and becomes a JPEG if not. Only still pictures; GIFs are refused for now. Pictures are saved in the same request as their note, are erased with it, and are served to signed-in members only.
 
 ### When a Cloudflare account is needed
 
@@ -120,10 +119,10 @@ Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangl
 - `src/domain`: shared types (Book, Annotation, Comment, local-only types).
 - `src/books`: client-side SHA-256 of the EPUB file.
 - `src/reader`: the `ReaderAdapter` interface (selection, highlights, anchor measurement, layout events), its EPUB.js implementation (scripted content disabled), the `useReader` hook, and selection/TOC/CFI helpers.
-- `src/annotations`: local note repository (IndexedDB), `useNotes` (private), `useSharedNotes` (the group's threads, read-only when offline), `publishNotes`, `threads` (the view model that merges both), `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
-- `src/overview`: the strip that stands for the whole book. `src/search`: search of the local copy and the loaded notes.
+- `src/annotations`: `useSharedNotes` (the group's threads, read-only when offline), `threads` (their view model), `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
+- `src/overview`: the strip that stands for the whole book: the visible part, chapter borders (where the table of contents has a chapter start), pictures and notes. `src/search`: search of the local copy and the loaded notes.
 - `src/theme`: turns a VS Code theme into this app's colours, applies it and remembers the choice.
-- `src/storage`: IndexedDB schema and migrations (v2: `notes`, `shelf`, `books`, `preferences`).
+- `src/storage`: IndexedDB schema and migrations (v2: `shelf`, `books`, `preferences`).
 - `tests/`: Vitest tests (`tests/worker` runs the Worker against a real in-memory D1 via Miniflare). `e2e/`: Playwright tests and fixtures; `e2e/backend.mjs` seeds a throwaway D1 so each test gets its own library.
 - `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `build-themes.mjs` (the bundled themes), `dev-api.mjs`, `bootstrap-owner.mjs`.
 

@@ -3,14 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultColor } from '../src/annotations/authorColors';
 import { App } from '../src/app/App';
-import type { LocalNote } from '../src/domain/types';
 import type { MeResponse } from '../shared/api';
 import { fakeSharedServer } from './fakeServer';
-import { FakeReader, MemoryNoteRepository, memoryLibrary, ownerMe, readerMe } from './fakeReader';
+import { FakeReader, memoryLibrary, ownerMe, readerMe } from './fakeReader';
 
 vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async () => 'a'.repeat(64)) }));
 
-const SHA = 'a'.repeat(64);
 const ADA = { id: 'ada-id', pseudonym: 'Ada' };
 
 const rect = (top: number, bottom: number, left: number, right: number): DOMRect => ({
@@ -36,26 +34,12 @@ function stubGeometry() {
   });
 }
 
-const privateNote = (id: string, cfiRange: string, overrides: Partial<LocalNote> = {}) => ({
-  id,
-  fileSha256: SHA,
-  cfiRange,
-  quote: `quote of ${id}`,
-  pseudonym: 'You',
-  body: `Private ${id}`,
-  createdAt: '2024-01-01T00:00:00.000Z',
-  replies: [],
-  ...overrides,
-});
-
 describe('shared notes in the reader', () => {
   let reader: FakeReader;
-  let repository: MemoryNoteRepository;
 
   beforeEach(() => {
     stubGeometry();
     reader = new FakeReader();
-    repository = new MemoryNoteRepository();
     reader.clearSelection.mockImplementation(() => reader.selectionListener?.(null));
   });
   afterEach(() => vi.restoreAllMocks());
@@ -69,7 +53,6 @@ describe('shared notes in the reader', () => {
         onMeChange={() => undefined}
         onSignedOut={() => undefined}
         createReader={() => reader}
-        noteRepository={repository}
         library={memoryLibrary()}
       />,
     );
@@ -92,7 +75,6 @@ describe('shared notes in the reader', () => {
 
     const preview = await screen.findByRole('button', { name: /Ada thinks so/ });
     expect(preview).toHaveStyle({ top: '300px' });
-    expect(preview).toHaveAttribute('data-source', 'shared');
     expect(preview.style.getPropertyValue('--author')).toBe(defaultColor('ada-id'));
     expect(shared.api.listAnnotations).toHaveBeenCalledWith(expect.any(String));
     // The count is on the shelf; here there is nothing to report.
@@ -120,7 +102,7 @@ describe('shared notes in the reader', () => {
     expect(document.querySelector('img, b')).toBeNull();
   });
 
-  it('posts a note to the group, not to this device', async () => {
+  it('posts a note to the group', async () => {
     const shared = fakeSharedServer(readerMe);
     reader.anchorTops.set('cfi-a', 300);
     const user = await openBook(shared);
@@ -129,12 +111,10 @@ describe('shared notes in the reader', () => {
     await user.click(await screen.findByRole('button', { name: 'Add note' }));
     const dialog = screen.getByRole('dialog', { name: 'New note' });
     await user.type(within(dialog).getByRole('textbox', { name: 'Your note' }), '  For everyone  ');
-    await user.click(within(dialog).getByRole('button', { name: 'Post to group' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Post note' }));
 
     const preview = await screen.findByRole('button', { name: /For everyone/ });
-    expect(preview).toHaveAttribute('data-source', 'shared');
     expect(preview).toHaveStyle({ top: '300px' });
-    expect(repository.notes).toHaveLength(0);
     expect(shared.api.createAnnotation).toHaveBeenCalledOnce();
     expect(shared.server.annotations[0]).toMatchObject({
       cfiRange: 'cfi-a',
@@ -158,19 +138,21 @@ describe('shared notes in the reader', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByRole('textbox'), 'Do not lose me');
     shared.server.offline = true;
-    await user.click(within(dialog).getByRole('button', { name: 'Post to group' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Post note' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Could not reach the server',
     );
     expect(within(dialog).getByRole('textbox')).toHaveValue('Do not lose me');
-    // The same draft can still be kept privately.
-    await waitFor(() =>
-      expect(within(dialog).getByRole('button', { name: 'Post to group' })).toBeDisabled(),
-    );
-    await user.click(within(dialog).getByRole('button', { name: 'Save privately' }));
-    await screen.findByRole('button', { name: /Do not lose me/ });
-    expect(repository.notes).toHaveLength(1);
+    // It can be posted once the server is back.
+    const post = within(dialog).getByRole('button', { name: 'Post note' });
+    await waitFor(() => expect(post).toBeDisabled());
+    shared.server.offline = false;
+    focusWindow();
+    await waitFor(() => expect(post).toBeEnabled());
+    await user.click(post);
+    expect(await screen.findByRole('button', { name: /Do not lose me/ })).toBeInTheDocument();
+    expect(shared.server.annotations).toHaveLength(1);
   });
 
   it('replies to a thread started by someone else', async () => {
@@ -289,7 +271,7 @@ describe('shared notes in the reader', () => {
 
     shared.server.offline = true;
     focusWindow();
-    expect(await screen.findByText(/^Offline\. The shared notes already loaded/)).toBeVisible();
+    expect(await screen.findByText(/^Offline\. The notes already loaded/)).toBeVisible();
     expect(
       within(dialog).getByText('You are offline. Replies, edits and deletions need a connection.'),
     ).toBeInTheDocument();
@@ -302,7 +284,7 @@ describe('shared notes in the reader', () => {
     expect(await within(dialog).findByRole('textbox', { name: 'Reply' })).toBeInTheDocument();
   });
 
-  it('refuses to post to the group while offline but still saves privately', async () => {
+  it('does not post while offline, and says why', async () => {
     const shared = fakeSharedServer(readerMe);
     shared.server.offline = true;
     reader.anchorTops.set('cfi-a', 300);
@@ -312,18 +294,9 @@ describe('shared notes in the reader', () => {
     act(() => reader.selectionListener?.({ cfiRange: 'cfi-a', quote: 'A quote' }));
     await user.click(await screen.findByRole('button', { name: 'Add note' }));
     const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog).getByText(/You are offline, so you can only save privately/),
-    ).toBeVisible();
+    expect(within(dialog).getByText(/^You are offline\. Posting needs/)).toBeVisible();
     await user.type(within(dialog).getByRole('textbox'), 'Offline thought');
-    expect(within(dialog).getByRole('button', { name: 'Post to group' })).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', { name: 'Save privately' }));
-
-    expect(await screen.findByRole('button', { name: /Offline thought/ })).toHaveAttribute(
-      'data-source',
-      'private',
-    );
-    expect(repository.notes).toHaveLength(1);
+    expect(within(dialog).getByRole('button', { name: 'Post note' })).toBeDisabled();
     expect(shared.api.createAnnotation).not.toHaveBeenCalled();
   });
 
@@ -331,7 +304,7 @@ describe('shared notes in the reader', () => {
     const shared = fakeSharedServer(readerMe);
     reader.anchorTops.set('cfi-1', 300);
     await openBook(shared);
-    await waitFor(() => expect(screen.queryByText('Loading shared notes…')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Loading notes…')).toBeNull());
 
     shared.seed({ id: 't1', cfiRange: 'cfi-1', author: ADA, body: 'Fresh from Ada' });
     focusWindow();
@@ -351,66 +324,5 @@ describe('shared notes in the reader', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(previews()).toHaveLength(0);
-  });
-
-  it('publishes private notes, with their replies, after confirmation', async () => {
-    const shared = fakeSharedServer(readerMe);
-    repository.notes = [
-      privateNote('n1', 'cfi-1', {
-        replies: [
-          {
-            id: 'r1',
-            pseudonym: 'You',
-            body: 'My own reply',
-            createdAt: '2024-01-01T00:00:01.000Z',
-          },
-        ],
-      }),
-    ];
-    reader.anchorTops.set('cfi-1', 300);
-    const user = await openBook(shared);
-
-    const preview = await screen.findByRole('button', { name: /Private n1/ });
-    expect(preview).toHaveAttribute('data-source', 'private');
-    await user.click(screen.getByRole('button', { name: 'Publish 1 private note…' }));
-    expect(shared.api.createAnnotation).not.toHaveBeenCalled();
-    expect(screen.getByRole('group', { name: 'Confirm publishing' })).toHaveTextContent(
-      'become visible to everyone in this library',
-    );
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-
-    expect(await screen.findByText('Published 1 of 1 private note.')).toBeInTheDocument();
-    expect(repository.notes).toHaveLength(0);
-    expect(shared.server.annotations).toHaveLength(1);
-    expect(shared.server.annotations[0]!.id).toBe('n1');
-    expect(shared.server.annotations[0]!.comments.map((c) => c.body)).toEqual([
-      'Private n1',
-      'My own reply',
-    ]);
-    await waitFor(() =>
-      expect(previews().map((p) => p.getAttribute('data-source'))).toEqual(['shared']),
-    );
-    expect(previews()).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /^Publish/ })).not.toBeInTheDocument();
-  });
-
-  it('keeps private notes if publishing is cancelled or the server is unreachable', async () => {
-    const shared = fakeSharedServer(readerMe);
-    repository.notes = [privateNote('n1', 'cfi-1')];
-    reader.anchorTops.set('cfi-1', 300);
-    const user = await openBook(shared);
-    await screen.findByRole('button', { name: /Private n1/ });
-
-    await user.click(screen.getByRole('button', { name: 'Publish 1 private note…' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(shared.api.createAnnotation).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Publish 1 private note…' }));
-    shared.server.offline = true;
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-    expect(
-      await screen.findByText(/Published 0 of 1 private note\. The connection was lost/),
-    ).toBeVisible();
-    expect(repository.notes).toHaveLength(1);
   });
 });

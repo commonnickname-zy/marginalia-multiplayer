@@ -13,7 +13,7 @@ type Auth =
   | { status: 'unreachable'; message: string }
   | { status: 'ready'; me: MeResponse };
 
-export type RootProps = Partial<Pick<AppProps, 'createReader' | 'noteRepository' | 'library'>> & {
+export type RootProps = Partial<Pick<AppProps, 'createReader' | 'library'>> & {
   /** Defaults to a real client for this origin; tests inject a fake. */
   api?: ApiClient;
 };

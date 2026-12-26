@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
+import type { AnnotationDto } from '../shared/api';
 
 export const fixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-lantern.epub', import.meta.url),
@@ -202,25 +203,24 @@ export async function setTheme(page: Page, name: string) {
   await expect(panel).toHaveCount(0);
 }
 
-/** Writes a private note on the selected passage and returns what was stored for it. */
+/** Posts a note on the selected passage and returns what was stored for it. */
 export async function saveSelection(page: Page, body: string) {
   await page.getByRole('button', { name: 'Add note' }).click();
   const dialog = page.getByRole('dialog', { name: 'New note' });
   await dialog.getByRole('textbox', { name: 'Your note' }).fill(body);
-  await dialog.getByRole('button', { name: 'Save privately' }).click();
+  await dialog.getByRole('button', { name: 'Post note' }).click();
   await expect(dialog).toHaveCount(0);
-  const stored = await page.evaluate(async () => {
-    const request = <T>(r: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error as Error);
-      });
-    const db = await request(indexedDB.open('shared-marginalia'));
-    const notes = await request(db.transaction('notes').objectStore('notes').getAll());
-    db.close();
-    return notes as { body: string; cfiRange: string; quote: string }[];
-  });
-  return stored.find((note) => note.body === body)!;
+  const read = async <T>(path: string) =>
+    (await (await page.context().request.get(new URL(path, page.url()).href)).json()) as T;
+  const { books } = await read<{ books: { id: string }[] }>('/api/books');
+  for (const { id } of books) {
+    const { annotations } = await read<{ annotations: AnnotationDto[] }>(
+      `/api/books/${id}/annotations`,
+    );
+    const stored = annotations.find((note) => note.comments[0]!.body === body);
+    if (stored) return stored;
+  }
+  throw new Error(`The note "${body}" was not stored.`);
 }
 
 /** Real mouse triple-click on the first line of the paragraph that starts with `prefix`. */

@@ -47,7 +47,7 @@ test('a member picks a colour; their name, notes and marks have it for everyone'
   await selectParagraph(page, CH1_FIRST);
   await page.getByRole('button', { name: 'Add note' }).click();
   await page.getByRole('textbox', { name: 'Your note' }).fill(NAME);
-  await page.getByRole('button', { name: 'Post to group' }).click();
+  await page.getByRole('button', { name: 'Post note' }).click();
   await expect(page.locator('.margin-preview', { hasText: NAME })).toBeVisible();
 
   await page.getByRole('button', { name: 'Owner', exact: true }).click();
@@ -63,6 +63,9 @@ test('a member picks a colour; their name, notes and marks have it for everyone'
   await openBook(friend);
   await expect.poll(() => noteColors(friend)).toEqual(all(BLUE));
 
+  const nameColor = () => account(friend).evaluate((name) => getComputedStyle(name).color);
+  const martas = await nameColor(); // follows from a random id, so it can be any of the eight
+
   // Any colour at all, and the friend has it as soon as the notes are read again.
   await panel.getByLabel('Any other color').fill('#2e6b3e');
   await expect(account(page)).toHaveCSS('color', GREEN);
@@ -71,7 +74,7 @@ test('a member picks a colour; their name, notes and marks have it for everyone'
   await friend.getByRole('button', { name: 'Refresh notes' }).click();
   await expect.poll(() => noteColors(friend)).toEqual(all(GREEN));
   // Marta's own name is not affected.
-  expect(await account(friend).evaluate((name) => getComputedStyle(name).color)).not.toBe(GREEN);
+  expect(await nameColor()).toBe(martas);
 
   // In the thread window too, and lighter on a dark theme, where this green could not be read.
   await friend.locator('.margin-preview', { hasText: NAME }).click();

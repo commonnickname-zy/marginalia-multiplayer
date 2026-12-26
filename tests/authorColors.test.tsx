@@ -7,7 +7,7 @@ import { Root } from '../src/app/Root';
 import { recallMember } from '../src/app/rememberedMember';
 import { AuthorColorsProvider, AuthorName } from '../src/components/AuthorName';
 import { contrast, parseHex } from '../src/theme/color';
-import { FakeReader, MemoryNoteRepository, fakeApi, memoryLibrary, readerMe } from './fakeReader';
+import { FakeReader, fakeApi, memoryLibrary, readerMe } from './fakeReader';
 
 const colorOf = (element: HTMLElement) =>
   element.closest<HTMLElement>('.author-name')!.style.getPropertyValue('--author');
@@ -57,14 +57,7 @@ describe('choosing a colour', () => {
 
   async function openPicker(api = fakeApi()) {
     const user = userEvent.setup();
-    render(
-      <Root
-        api={api}
-        createReader={() => new FakeReader()}
-        noteRepository={new MemoryNoteRepository()}
-        library={memoryLibrary()}
-      />,
-    );
+    render(<Root api={api} createReader={() => new FakeReader()} library={memoryLibrary()} />);
     await user.click(await screen.findByRole('button', { name: 'Reader One' }));
     expect(screen.getByRole('dialog', { name: 'Your color' })).toBeInTheDocument();
     return { user, api };

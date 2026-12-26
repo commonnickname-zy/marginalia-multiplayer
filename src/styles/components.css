@@ -18,6 +18,32 @@
   color: var(--color-accent);
 }
 
+/* Whatever can be clicked shows it under the pointer. An image, so that a control on a ground of its
+   own keeps it. Notes, themes and the like have their own way of showing it, beside their styles. */
+.btn--quiet:hover:not(:disabled),
+.search-result:hover,
+.stack-list__item:hover,
+.margin-action:hover,
+.margin-stack:hover,
+.book-card:hover {
+  /* Accent and muted text would be too faint on it in some themes. */
+  --color-ink-muted: var(--color-ink);
+
+  background-image: linear-gradient(var(--hover-tint), var(--hover-tint));
+  color: var(--color-ink);
+}
+
+/* Around it, since in some themes the accent leaves no room for a lighter or darker shade. */
+.btn--primary:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px var(--hover-ring);
+}
+
+.search__input:hover,
+.text-input:hover:not(:read-only),
+.panel__label textarea:hover {
+  border-color: var(--color-ink-muted);
+}
+
 /* The label is a tooltip; assistive technology gets it from aria-label. */
 .btn--icon {
   position: relative;
@@ -118,6 +144,7 @@
 }
 
 .setting__check {
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -217,10 +244,6 @@
   cursor: pointer;
 }
 
-.search-result:hover {
-  background: var(--color-bg);
-}
-
 .search-result__source {
   display: block;
   color: var(--color-ink-muted);
@@ -247,6 +270,10 @@
 
 .floating-panel a {
   color: var(--color-accent);
+}
+
+.floating-panel a:hover {
+  text-decoration-thickness: 2px;
 }
 
 .themes__order {

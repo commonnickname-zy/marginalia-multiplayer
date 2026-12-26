@@ -45,9 +45,9 @@ test('the note windows have small icon buttons with tooltips', async ({ page }) 
   await expect(page.locator('.app-sidebar')).not.toContainText('Selection');
   await page.getByRole('button', { name: 'Add note' }).click();
   const composer = page.getByRole('dialog', { name: 'New note' });
-  await checkIcons(page, composer, ['Close', 'Save privately', 'Post to group']);
+  await checkIcons(page, composer, ['Close', 'Post note']);
   await composer.getByRole('textbox').fill('First words');
-  await composer.getByRole('button', { name: 'Post to group' }).click();
+  await composer.getByRole('button', { name: 'Post note' }).click();
   await expect(composer).toHaveCount(0);
 
   await page.locator('.margin-preview', { hasText: 'First words' }).click();

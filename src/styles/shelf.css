@@ -48,6 +48,10 @@
   cursor: pointer;
 }
 
+.book-card:hover {
+  border-color: var(--color-accent);
+}
+
 .book-card[aria-pressed='true'] {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 1px var(--color-accent);

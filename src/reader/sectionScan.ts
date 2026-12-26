@@ -1,3 +1,5 @@
+import type { ChapterStart } from './ReaderAdapter';
+
 /** Text length and image positions of one chapter, measured on its parsed source (not rendered). */
 export interface SectionScan {
   textLength: number;
@@ -62,6 +64,32 @@ export function textOffsetOfRangeStart(doc: Document, range: Range): number {
   };
   walk(bodyOf(doc), state);
   return state.offset;
+}
+
+function unescaped(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+}
+
+/**
+ * Where the element a table of contents points at starts (same units as `scanSection`). Without a
+ * fragment, or with one that is not there, that is the start of the file, which is what opens.
+ */
+export function startOfFragment(doc: Document, fragment: string): ChapterStart {
+  const element = doc.getElementById(fragment) ?? doc.getElementById(unescaped(fragment));
+  if (!element?.parentNode) return { textOffset: 0, imagesBefore: 0 };
+  const range = doc.createRange();
+  range.setStartBefore(element);
+  const state: WalkState = {
+    offset: 0,
+    images: [],
+    stop: { node: range.startContainer, offset: range.startOffset },
+  };
+  walk(bodyOf(doc), state);
+  return { textOffset: state.offset, imagesBefore: state.images.length };
 }
 
 /** Parses chapter source; chapters that are not well-formed XML are read as HTML. */

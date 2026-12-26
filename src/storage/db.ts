@@ -1,12 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { LocalBook, LocalNote, LocalPreferences, ShelfBook } from '../domain/types';
+import type { LocalBook, LocalPreferences, ShelfBook } from '../domain/types';
 
 interface MarginaliaDb extends DBSchema {
-  notes: {
-    key: string;
-    value: LocalNote;
-    indexes: { 'by-book': string };
-  };
   /** Shelf metadata: what is known about a book, whether or not this device holds the file. */
   shelf: {
     key: string;
@@ -33,10 +28,8 @@ const DB_VERSION = 2;
 export function openMarginaliaDb(name = DB_NAME): Promise<MarginaliaDatabase> {
   return openDB<MarginaliaDb>(name, DB_VERSION, {
     upgrade(db, oldVersion) {
-      if (oldVersion < 1) {
-        const notes = db.createObjectStore('notes', { keyPath: 'id' });
-        notes.createIndex('by-book', 'fileSha256');
-      }
+      // Version 1 was a store `notes`, for private notes. The app no longer has those, but a browser
+      // that kept some still holds them there: they are its owner's writing, and nowhere else.
       if (oldVersion < 2) {
         const shelf = db.createObjectStore('shelf', { keyPath: 'id' });
         shelf.createIndex('by-sha', 'fileSha256', { unique: true });

@@ -3,27 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api/client';
 import { Root } from '../src/app/Root';
-import {
-  FakeReader,
-  MemoryNoteRepository,
-  fakeApi,
-  memoryLibrary,
-  ownerMe,
-  readerMe,
-} from './fakeReader';
+import { FakeReader, fakeApi, memoryLibrary, ownerMe, readerMe } from './fakeReader';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'; // 43 base64url characters
 
 function renderRoot(api = fakeApi()) {
   const user = userEvent.setup();
-  render(
-    <Root
-      api={api}
-      createReader={() => new FakeReader()}
-      noteRepository={new MemoryNoteRepository()}
-      library={memoryLibrary()}
-    />,
-  );
+  render(<Root api={api} createReader={() => new FakeReader()} library={memoryLibrary()} />);
   return { user, api };
 }
 
@@ -231,13 +217,7 @@ describe('Root', () => {
     const { localBooks, preferences, readMetadata } = memoryLibrary();
     const realShelf = { localBooks, preferences, readMetadata };
     try {
-      render(
-        <Root
-          createReader={() => new FakeReader()}
-          noteRepository={new MemoryNoteRepository()}
-          library={realShelf}
-        />,
-      );
+      render(<Root createReader={() => new FakeReader()} library={realShelf} />);
       // The app loads, asks for the shelf, is told the session is gone, and stops showing it.
       expect(await screen.findByText(/need an invitation link/)).toBeInTheDocument();
       expect(screen.queryByTestId('account-pseudonym')).not.toBeInTheDocument();

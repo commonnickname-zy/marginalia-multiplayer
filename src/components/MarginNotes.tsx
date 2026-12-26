@@ -14,7 +14,7 @@ import { useMarginAnchors } from '../annotations/useMarginAnchors';
 import type { NoteImage } from '../domain/types';
 import type { ReaderAdapter, ReaderSelection } from '../reader/ReaderAdapter';
 import { FloatingPanel } from './FloatingPanel';
-import { NoteComposer, StackPanel, ThreadPanel, type NoteDestination } from './NotePanels';
+import { NoteComposer, StackPanel, ThreadPanel } from './NotePanels';
 
 export const PREVIEW_HEIGHT = 68;
 /** Height of CommentNav's arrows. Notes pass under them; the actions here stay clear of them. */
@@ -43,17 +43,12 @@ export interface MarginNotesProps {
   emphasisId?: string | null;
   /** Opens that thread's panel. */
   openRequest?: OpenRequest | null;
-  /** False while the server cannot be reached: shared threads are then read-only. */
+  /** False while the server cannot be reached: notes are then read-only. */
   writable: boolean;
-  /** The library owner may remove anyone's shared comment. */
+  /** The library owner may remove anyone's comment. */
   isOwner: boolean;
   /** Resolves to the id of the new thread. */
-  onAddNote: (
-    selection: ReaderSelection,
-    body: string,
-    images: NoteImage[],
-    destination: NoteDestination,
-  ) => Promise<string>;
+  onAddNote: (selection: ReaderSelection, body: string, images: NoteImage[]) => Promise<string>;
   onReply: (thread: NoteThread, body: string, images: NoteImage[]) => Promise<void>;
   onEdit: (
     thread: NoteThread,
@@ -231,17 +226,12 @@ export function MarginNotes({
           if (!thread || !lead) return null;
           const isOpen = panel?.kind === 'thread' && panel.threadId === thread.id;
           const replies = replyCount(thread);
-          const meta = [
-            thread.source === 'private' ? 'Private' : null,
-            replies === 0 ? null : replies === 1 ? '1 reply' : `${replies} replies`,
-          ].filter(Boolean);
           return (
             <button
               key={item.id}
               type="button"
               className="margin-preview"
               data-note-id={thread.id}
-              data-source={thread.source}
               data-displaced={item.displaced}
               data-emphasised={thread.id === emphasisId}
               style={{ ...style, ...authorStyle(lead) }}
@@ -253,8 +243,10 @@ export function MarginNotes({
             >
               <span className="margin-preview__header">
                 <span className="margin-preview__author">{lead.pseudonym}</span>
-                {meta.length > 0 && (
-                  <span className="margin-preview__meta">{meta.join(' · ')}</span>
+                {replies > 0 && (
+                  <span className="margin-preview__meta">
+                    {replies === 1 ? '1 reply' : `${replies} replies`}
+                  </span>
                 )}
               </span>
               <span className="margin-preview__body">{summaryOf(lead)}</span>
@@ -300,8 +292,8 @@ export function MarginNotes({
               selection={panel.selection}
               writable={writable}
               onClose={close}
-              onSave={async (body, images, destination) => {
-                const threadId = await onAddNote(panel.selection, body, images, destination);
+              onSave={async (body, images) => {
+                const threadId = await onAddNote(panel.selection, body, images);
                 adapter?.clearSelection();
                 setFocusThreadId(threadId);
                 openerRef.current = null;

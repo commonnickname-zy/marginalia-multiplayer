@@ -1,4 +1,5 @@
-import { expect, test } from './fixtures';
+import { randomUUID } from 'node:crypto';
+import { ORIGIN, expect, test } from './fixtures';
 import type { Page } from '@playwright/test';
 import {
   CH1_FIRST,
@@ -8,6 +9,7 @@ import {
   frames,
   importFixture,
   renderedText,
+  saveSelection,
   selectParagraph,
   setReader,
   watchRequests,
@@ -96,7 +98,7 @@ async function saveNote(page: Page, body: string, quote: string) {
   const dialog = page.getByRole('dialog', { name: 'New note' });
   await expect(dialog.locator('.panel__quote')).toContainText(quote);
   await dialog.getByRole('textbox', { name: 'Your note' }).fill(body);
-  await dialog.getByRole('button', { name: 'Save privately' }).click();
+  await dialog.getByRole('button', { name: 'Post note' }).click();
   await expect(dialog).toHaveCount(0);
 }
 
@@ -229,7 +231,7 @@ async function highlightedRanges(page: Page): Promise<number> {
   );
 }
 
-test.describe('passage-aligned local marginalia', () => {
+test.describe('passage-aligned marginalia', () => {
   test('creates a multi-line note aligned with its passage, highlights it, and keeps it after reload', async ({
     page,
   }) => {
@@ -271,11 +273,12 @@ test.describe('passage-aligned local marginalia', () => {
     // Notes follow the file hash: the same note is not shown for a different file.
     expect(fixtureSha256).toHaveLength(64);
 
-    // Private notes never cross the network: only shelf metadata and the (empty) shared-notes read do.
+    // Only shelf metadata and the note itself cross the network.
     expect(epubLeaks(requests)).toEqual([]);
     expect(apiPaths(requests)).toEqual(['/api/books', '/api/books/:id/annotations', '/api/me']);
-    expect(requests.filter((r) => r.method !== 'GET').map((r) => new URL(r.url).pathname)).toEqual([
+    expect(apiPaths(requests.filter((r) => r.method !== 'GET'))).toEqual([
       '/api/books',
+      '/api/books/:id/annotations',
     ]);
     expect(errors).toEqual([]);
   });
@@ -536,33 +539,24 @@ test.describe('passage-aligned local marginalia', () => {
   }) => {
     const errors = trackErrors(page);
     await openBook(page);
-    await addNoteOnParagraph(page, P1, 'Good note');
+    await selectParagraph(page, P1);
+    const good = await saveSelection(page, 'Good note');
 
-    await page.evaluate(async () => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('shared-marginalia');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+    // As if written on a passage that is no longer found: two paths that lead nowhere.
+    for (const path of ['!/4/2/99,/1:0,/1:3)', '!/4/98/2,/1:0,/1:3)']) {
+      const url = `${ORIGIN}/api/books/${good.bookId}/annotations`;
+      const response = await page.context().request.post(url, {
+        headers: { Origin: ORIGIN },
+        data: {
+          id: randomUUID(),
+          commentId: randomUUID(),
+          cfiRange: good.cfiRange.replace(/!.*$/, path),
+          quote: good.quote,
+          body: 'Lost',
+        },
       });
-      const store = db.transaction('notes', 'readwrite').objectStore('notes');
-      const all = await new Promise<Record<string, unknown>[]>((resolve) => {
-        const request = store.getAll();
-        request.onsuccess = () => resolve(request.result);
-      });
-      const good = all[0] as { cfiRange: string };
-      const base = { ...all[0], replies: [], pseudonym: 'You', createdAt: '2030-01-01T00:00:00Z' };
-      store.add({
-        ...base,
-        id: 'bogus-path',
-        body: 'Bogus path',
-        cfiRange: good.cfiRange.replace(/!.*$/, '!/4/2/99,/1:0,/1:3)'),
-      });
-      store.add({ ...base, id: 'garbage', body: 'Garbage', cfiRange: 'not a cfi' });
-      await new Promise((resolve) => {
-        store.transaction.oncomplete = resolve;
-      });
-      db.close();
-    });
+      expect(response.status()).toBe(201);
+    }
 
     await page.reload();
     await importFixture(page);

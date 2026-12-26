@@ -9,7 +9,7 @@ export interface Limit {
   readonly windowSeconds: number;
 }
 
-/** Generous for people (a whole private notebook can be published in a burst), tight for scripts. */
+/** Generous for people, tight for scripts. */
 export const LIMITS = {
   /** Every write a signed-in member makes. */
   write: { kind: 'write', max: 120, windowSeconds: 60 },

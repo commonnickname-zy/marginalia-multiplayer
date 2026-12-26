@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnotationDto, CommentDto } from '../shared/api';
-import {
-  leadComment,
-  mergeThreads,
-  privateToThreads,
-  replyCount,
-  sharedToThreads,
-} from '../src/annotations/threads';
-import type { LocalNote } from '../src/domain/types';
+import { leadComment, replyCount, toThreads } from '../src/annotations/threads';
 
 const AT = '2030-01-01T00:00:00.000Z';
 
@@ -37,20 +30,9 @@ const annotation = (id: string, comments: CommentDto[], createdAt = AT): Annotat
   comments,
 });
 
-const local = (id: string, createdAt = AT): LocalNote => ({
-  id,
-  fileSha256: 'h',
-  cfiRange: `cfi-${id}`,
-  quote: `quote ${id}`,
-  pseudonym: 'Me',
-  body: `private ${id}`,
-  createdAt,
-  replies: [{ id: `${id}-r`, pseudonym: 'Me', body: 'a reply', createdAt }],
-});
-
 describe('thread view model', () => {
-  it('maps shared annotations, marking my comments and edits', () => {
-    const [thread] = sharedToThreads(
+  it('maps annotations, marking my comments and edits', () => {
+    const [thread] = toThreads(
       [
         annotation('a', [
           comment('c1', 'ada'),
@@ -62,7 +44,6 @@ describe('thread view model', () => {
     );
     expect(thread).toMatchObject({
       id: 'a',
-      source: 'shared',
       pseudonym: 'P-ada',
       authorKey: 'ada',
     });
@@ -73,40 +54,12 @@ describe('thread view model', () => {
     ]);
   });
 
-  it('maps private notes as my own, unversioned and uneditable', () => {
-    const [thread] = privateToThreads([local('n')], 'me');
-    expect(thread).toMatchObject({ id: 'n', source: 'private', authorKey: 'me' });
-    expect(thread!.comments.map((c) => [c.id, c.mine, c.version])).toEqual([
-      ['n', true, null],
-      ['n-r', true, null],
-    ]);
-  });
-
-  it('shows a published note once even if its local copy lingers, oldest first', () => {
-    const shared = sharedToThreads(
-      [annotation('b', [comment('c', 'me')], '2030-01-03T00:00:00.000Z')],
-      'me',
-    );
-    const priv = privateToThreads(
-      [local('b'), local('a', '2030-01-02T00:00:00.000Z'), local('z', '2030-01-01T00:00:00.000Z')],
-      'me',
-    );
-    expect(mergeThreads(shared, priv).map((t) => [t.id, t.source])).toEqual([
-      ['z', 'private'],
-      ['a', 'private'],
-      ['b', 'shared'],
-    ]);
-  });
-
   it('previews the root, or the first live comment once the root is deleted', () => {
-    const [intact] = sharedToThreads(
-      [annotation('a', [comment('r', 'x'), comment('s', 'y')])],
-      'me',
-    );
+    const [intact] = toThreads([annotation('a', [comment('r', 'x'), comment('s', 'y')])], 'me');
     expect(leadComment(intact!)?.id).toBe('r');
     expect(replyCount(intact!)).toBe(1);
 
-    const [rootGone] = sharedToThreads(
+    const [rootGone] = toThreads(
       [
         annotation('a', [
           comment('r', 'x', { deleted: true, body: '' }),
@@ -119,7 +72,7 @@ describe('thread view model', () => {
     expect(leadComment(rootGone!)?.id).toBe('s');
     expect(replyCount(rootGone!)).toBe(1);
 
-    const [allGone] = sharedToThreads(
+    const [allGone] = toThreads(
       [annotation('a', [comment('r', 'x', { deleted: true, body: '' })])],
       'me',
     );

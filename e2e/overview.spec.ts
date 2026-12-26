@@ -67,7 +67,7 @@ test.describe('overview strip', () => {
     await page.getByRole('button', { name: 'Add note' }).click();
     const dialog = page.getByRole('dialog', { name: 'New note' });
     await dialog.getByRole('textbox', { name: 'Your note' }).fill('Marked in the strip');
-    await dialog.getByRole('button', { name: 'Save privately' }).click();
+    await dialog.getByRole('button', { name: 'Post note' }).click();
     const mark = page.locator('.overview__mark');
     await expect(mark).toHaveCount(1);
     const markAt = () =>

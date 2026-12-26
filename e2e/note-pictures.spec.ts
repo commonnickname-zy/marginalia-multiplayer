@@ -56,7 +56,7 @@ test('pictures are pasted into a note, small ones as they are and large ones shr
   await expect(composer.getByRole('img', { name: 'Picture 1' })).toBeVisible();
   await pastePicture(page, { width: 2400, height: 1600, noise: true });
   await expect(composer.getByRole('img', { name: 'Picture 2' })).toBeVisible();
-  await composer.getByRole('button', { name: 'Post to group' }).click();
+  await composer.getByRole('button', { name: 'Post note' }).click();
   await expect(composer).toHaveCount(0);
 
   // The margin says so where there is no text.
@@ -109,34 +109,4 @@ test('a GIF is refused, and copied text is pasted as text', async ({ page }) => 
   // An office program sends a picture of the text along; it is not taken.
   await pastePicture(page, { width: 20, height: 20, text: 'a cell' });
   await expect(composer.getByRole('img')).toHaveCount(0);
-});
-
-test('a private note keeps its picture on the device until it is published', async ({ page }) => {
-  const requests = watchRequests(page);
-  await openBook(page);
-  const composer = await compose(page);
-  await composer.getByRole('textbox', { name: 'Your note' }).fill('Mine for now');
-  await pastePicture(page, { width: 300, height: 100 });
-  await expect(composer.getByRole('img')).toBeVisible();
-  await composer.getByRole('button', { name: 'Save privately' }).click();
-  await expect(composer).toHaveCount(0);
-  const writes = () =>
-    requests.filter((r) => r.method === 'POST' && r.url.endsWith('/annotations'));
-  expect(writes()).toEqual([]);
-
-  await page.reload();
-  await page.getByRole('button', { name: /Lantern/ }).click();
-  await page.getByRole('button', { name: 'Read' }).click();
-  const preview = page.locator('.margin-preview', { hasText: 'Mine for now' });
-  await preview.click();
-  const expected = { width: 300, height: 100, type: 'image/png' };
-  await expect.poll(async () => (await shown(page))[0]).toMatchObject(expected);
-  await page.keyboard.press('Escape');
-
-  await page.getByRole('button', { name: 'Publish 1 private note…' }).click();
-  await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.locator('.margin-preview[data-source="shared"]')).toBeVisible();
-  await preview.click();
-  await expect.poll(async () => (await shown(page))[0]).toMatchObject(expected);
-  expect(writes()).toHaveLength(1);
 });

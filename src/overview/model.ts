@@ -25,6 +25,8 @@ export interface Overview {
   /** 0..1 along the book. */
   viewport: { start: number; end: number };
   images: number[];
+  /** Where one chapter gives way to the next. */
+  chapters: number[];
   marks: OverviewMark[];
 }
 
@@ -117,7 +119,12 @@ export function buildOverview(
 
   const start = viewportStart(slots, metrics);
   const images: number[] = [];
+  const chapters: number[] = [];
   for (const slot of slots.values()) {
+    for (const { textOffset, imagesBefore } of slot.section.chapterStarts) {
+      const at = axisPosition(slot, textOffset, undefined, imagesBefore) / total;
+      if (at > 0) chapters.push(at); // the edge of the strip is border enough for the first
+    }
     if (slot.measured?.imageTops) {
       for (const top of slot.measured.imageTops) images.push(axisPosition(slot, 0, top) / total);
     } else {
@@ -142,6 +149,7 @@ export function buildOverview(
       end: Math.min(1, (start + metrics.viewportHeight) / total),
     },
     images,
+    chapters: [...new Set(chapters)].sort((a, b) => a - b),
     marks: placed,
   };
 }

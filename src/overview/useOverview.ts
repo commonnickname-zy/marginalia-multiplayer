@@ -14,6 +14,7 @@ function rounded(overview: Overview): Overview {
   return {
     viewport: { start: round(overview.viewport.start), end: round(overview.viewport.end) },
     images: overview.images.map(round),
+    chapters: overview.chapters.map(round),
     marks: overview.marks.map(({ id, at }) => ({ id, at: round(at) })),
   };
 }

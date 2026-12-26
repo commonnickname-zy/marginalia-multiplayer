@@ -3,11 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api/client';
 import { App } from '../src/app/App';
-import type { LocalNote } from '../src/domain/types';
 import { ReaderError } from '../src/reader/ReaderAdapter';
 import {
   FakeReader,
-  MemoryNoteRepository,
   fakeApi,
   memoryLibrary,
   ownerMe,
@@ -27,12 +25,7 @@ vi.mock('../src/books/hash', () => ({ sha256Hex: vi.fn(async (blob: Blob) => fak
 const epubFile = (name = 'book.epub') =>
   new File(['bytes'], name, { type: 'application/epub+zip' });
 
-function renderApp(
-  reader: FakeReader,
-  library: MemoryLibrary = memoryLibrary(),
-  notes = new MemoryNoteRepository(),
-  me = readerMe,
-) {
+function renderApp(reader: FakeReader, library: MemoryLibrary = memoryLibrary(), me = readerMe) {
   const user = userEvent.setup();
   const api = fakeApi(me);
   const onSignedOut = vi.fn();
@@ -43,11 +36,10 @@ function renderApp(
       onMeChange={() => undefined}
       onSignedOut={onSignedOut}
       createReader={() => reader}
-      noteRepository={notes}
       library={library}
     />,
   );
-  return { user, library, notes, api, onSignedOut, unmount: view.unmount };
+  return { user, library, api, onSignedOut, unmount: view.unmount };
 }
 
 async function importBook(reader: FakeReader, name = 'book.epub') {
@@ -55,17 +47,6 @@ async function importBook(reader: FakeReader, name = 'book.epub') {
   await app.user.upload(screen.getByLabelText('EPUB file'), epubFile(name));
   return app;
 }
-
-const note = (fileSha256: string, id: string): LocalNote => ({
-  id,
-  fileSha256,
-  cfiRange: 'epubcfi(/6/2!/4/2,/1:0,/1:5)',
-  quote: 'Hello',
-  pseudonym: 'You',
-  body: 'Nice',
-  createdAt: '2020-01-01T00:00:00.000Z',
-  replies: [],
-});
 
 describe('App', () => {
   let reader: FakeReader;
@@ -93,7 +74,7 @@ describe('App', () => {
   });
 
   it('shows the members window over an open book, which stays open', async () => {
-    const { user } = renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
+    const { user } = renderApp(reader, memoryLibrary(), ownerMe);
     await user.upload(screen.getByLabelText('EPUB file'), epubFile());
     await screen.findByRole('main', { name: 'Reading surface' });
     // The book's title stands in for the app's name.
@@ -216,10 +197,8 @@ describe('App', () => {
     });
 
     it('lists each book with its note count and whether this device holds it', async () => {
-      const notes = new MemoryNoteRepository();
-      notes.notes = [note(fakeHash(epubFile()), 'n1'), note(fakeHash(epubFile()), 'n2')];
       const library = memoryLibrary();
-      const { user } = renderApp(reader, library, notes);
+      const { user } = renderApp(reader, library);
       await user.upload(screen.getByLabelText('EPUB file'), epubFile());
       await screen.findByRole('navigation', { name: 'Chapters' });
       await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
@@ -227,6 +206,7 @@ describe('App', () => {
       await waitFor(() => expect(reader.open).toHaveBeenCalledTimes(2));
       expect((reader.open.mock.calls[1]![0] as File).name).toBe('other.epub');
       library.localBooks.books.delete(fakeHash(epubFile('other.epub')));
+      library.shelf.books[0]!.noteCount = 2; // as the server reports it
 
       await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
       const cards = await screen.findAllByRole('listitem');
@@ -258,19 +238,16 @@ describe('App', () => {
       expect(reader.open).toHaveBeenCalledOnce();
     });
 
-    it('asks for the file when the local copy has disappeared, keeping the notes', async () => {
+    it('asks for the file when the local copy has disappeared', async () => {
       const library = memoryLibrary();
-      const sha = seededBook(library, true);
-      const notes = new MemoryNoteRepository();
-      notes.notes = [note(sha, 'n1')];
-      const { user } = renderApp(reader, library, notes);
+      seededBook(library, true);
+      const { user } = renderApp(reader, library);
       await user.click(await screen.findByRole('button', { name: /Lantern/ }));
       library.localBooks.books.clear(); // browser storage cleared after the shelf was read
       await user.click(screen.getByRole('button', { name: 'Read' }));
 
       expect(await screen.findByText(/does not have the file for this book/)).toBeInTheDocument();
       expect(reader.open).not.toHaveBeenCalled();
-      expect(notes.notes).toHaveLength(1);
       await user.upload(screen.getByLabelText('Your copy of Lantern'), epubFile());
       expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
     });
@@ -296,19 +273,16 @@ describe('App', () => {
       expect(library.localBooks.books.get(sha)?.epubBlob).toHaveProperty('name', 'book.epub');
     });
 
-    it('removing the local copy keeps the shelf entry and its notes', async () => {
+    it('removing the local copy keeps the shelf entry', async () => {
       const library = memoryLibrary();
-      const sha = seededBook(library, true);
-      const notes = new MemoryNoteRepository();
-      notes.notes = [note(sha, 'n1')];
-      const { user } = renderApp(reader, library, notes);
+      seededBook(library, true);
+      const { user } = renderApp(reader, library);
       await user.click(await screen.findByRole('button', { name: /Lantern/ }));
       await user.click(screen.getByRole('button', { name: 'Remove from this device' }));
 
       expect(await screen.findByText('Not on this device')).toBeInTheDocument();
       expect(library.localBooks.books.size).toBe(0);
       expect(library.shelf.books).toHaveLength(1);
-      expect(notes.notes).toHaveLength(1);
     });
 
     it('restores the saved position, and saves it when leaving', async () => {
@@ -371,12 +345,12 @@ describe('App: signed-in member and the shared shelf', () => {
     expect(screen.queryByRole('button', { name: 'Members' })).not.toBeInTheDocument();
     first.unmount();
 
-    renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
+    renderApp(reader, memoryLibrary(), ownerMe);
     expect(await screen.findByRole('button', { name: 'Members' })).toBeInTheDocument();
   });
 
   it('opens the members panel for the owner', async () => {
-    const { user, api } = renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
+    const { user, api } = renderApp(reader, memoryLibrary(), ownerMe);
     await user.click(await screen.findByRole('button', { name: 'Members' }));
     expect(await screen.findByRole('dialog', { name: 'Members' })).toBeInTheDocument();
     expect(api.listMembers).toHaveBeenCalled();

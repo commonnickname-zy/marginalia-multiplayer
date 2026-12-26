@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
-import type { NoteRepository } from '../annotations/noteRepository';
 import type { SharedNotesApi } from '../annotations/useSharedNotes';
 import { sha256Hex } from '../books/hash';
 import { ImportCopy } from '../components/ImportCopy';
@@ -26,7 +25,6 @@ export interface OpenBookProps {
   book: ShelfBook;
   localBooks: LocalBookRepository;
   preferencesRepository: PreferencesRepository;
-  noteRepository: NoteRepository;
   api: SharedNotesApi;
   /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
   me: MeResponse;
@@ -48,7 +46,6 @@ export function OpenBook({
   book,
   localBooks,
   preferencesRepository,
-  noteRepository,
   api,
   me,
   createReader,
@@ -102,7 +99,6 @@ export function OpenBook({
         initialCfi={gate.startCfi}
         createReader={createReader}
         colors={colors}
-        noteRepository={noteRepository}
         api={api}
         me={me}
         preferencesRepository={preferencesRepository}

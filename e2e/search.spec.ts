@@ -40,7 +40,7 @@ test('finds text in unopened chapters and in notes without sending it anywhere',
   await page.getByRole('button', { name: 'Add note' }).click();
   const composer = page.getByRole('dialog', { name: 'New note' });
   await composer.getByRole('textbox', { name: 'Your note' }).fill('Ask about the zeppelin');
-  await composer.getByRole('button', { name: 'Save privately' }).click();
+  await composer.getByRole('button', { name: 'Post note' }).click();
   // Saving ends by focusing the new preview.
   await expect(page.locator('[data-note-id]')).toBeFocused();
 

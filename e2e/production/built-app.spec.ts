@@ -130,7 +130,7 @@ test.describe('the app under its production policy', () => {
     await composer.getByRole('textbox', { name: 'Your note' }).fill('Why a single lantern?');
     await pastePicture(page, { width: 200, height: 100 });
     await expect(composer.getByRole('img', { name: 'Picture 1' })).toBeVisible();
-    await composer.getByRole('button', { name: 'Post to group' }).click();
+    await composer.getByRole('button', { name: 'Post note' }).click();
     await expect(composer).toHaveCount(0);
     await expect(
       page.locator('.margin-preview', { hasText: 'Why a single lantern?' }),

@@ -107,7 +107,7 @@ test('the wheel scrolls the book while the pointer is over the notes', async ({ 
   await page.getByRole('button', { name: 'Add note' }).click();
   await page.getByRole('textbox', { name: 'Your note' }).fill('Beside the text');
   await page.keyboard.press('Tab');
-  await page.getByRole('button', { name: 'Post to group' }).click();
+  await page.getByRole('button', { name: 'Post note' }).click();
   const preview = page.locator('.margin-preview', { hasText: 'Beside the text' });
   await expect(preview).toBeVisible();
 

@@ -21,7 +21,7 @@ import {
 import { spineStepOf } from './cfiSection';
 import { colorsCss } from './colorsCss';
 import { injectHeadStyle } from './injectHeadStyle';
-import { parseSection, scanSection, textOffsetOfRangeStart } from './sectionScan';
+import { parseSection, scanSection, startOfFragment, textOffsetOfRangeStart } from './sectionScan';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { preferencesCss } from './preferencesCss';
 import { describeRange, snapToText } from './selectionContext';
@@ -631,13 +631,23 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   /** Reads every chapter's source from the local archive, yielding between chapters. */
   private async scanBook(session: Session): Promise<OutlineSection[]> {
     const outline: OutlineSection[] = [];
+    const fragments = await this.tocFragments(session);
     for (const section of this.flowSections(session)) {
       if (session.cancelled) break;
-      let scan = { textLength: 0, imageOffsets: [] as number[] };
+      const starts = fragments.get(section.index) ?? [];
+      let scan: Omit<OutlineSection, 'index'> = {
+        textLength: 0,
+        imageOffsets: [],
+        chapterStarts: starts.length > 0 ? [{ textOffset: 0, imagesBefore: 0 }] : [],
+      };
       try {
         // The archive resolves to undefined for a file that is not in it.
         const source = (await session.book.archive.getText(section.url)) as string | undefined;
-        if (source) scan = scanSection(parseSection(source));
+        if (source) {
+          const doc = parseSection(source);
+          const chapterStarts = starts.map((fragment) => startOfFragment(doc, fragment));
+          scan = { ...scanSection(doc), chapterStarts };
+        }
       } catch {
         // An unreadable chapter counts as empty; the overview only estimates.
       }
@@ -645,6 +655,19 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     return outline;
+  }
+
+  /** The fragments (or '' for the whole file) the table of contents names, by file. */
+  private async tocFragments(session: Session): Promise<Map<number, string[]>> {
+    const fragments = new Map<number, string[]>();
+    for (const { href } of await this.getToc().catch(() => [])) {
+      const [file, fragment = ''] = href.split('#');
+      const section = session.book.spine.get(file) as SpineSection | null;
+      if (!section) continue;
+      const known = fragments.get(section.index) ?? [];
+      fragments.set(section.index, [...known, fragment]);
+    }
+    return fragments;
   }
 
   /** The chapters of the scrolled flow, in reading order (non-linear ones are not part of it). */

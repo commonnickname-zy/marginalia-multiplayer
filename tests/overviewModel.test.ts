@@ -7,6 +7,7 @@ const chapter = (index: number, extra: Partial<OutlineSection> = {}): OutlineSec
   index,
   textLength: 1000,
   imageOffsets: [],
+  chapterStarts: [],
   ...extra,
 });
 const outline = [0, 1, 2, 3].map((i) => chapter(i));
@@ -85,6 +86,26 @@ describe('buildOverview', () => {
   it('ignores comments in chapters the outline does not know', () => {
     const view = buildOverview(outline, metrics(), [{ id: 'x', index: 9, textOffset: 0 }])!;
     expect(view.marks).toEqual([]);
+  });
+
+  it('draws a border where a chapter of the table of contents starts, not at every file', () => {
+    const start = { textOffset: 0, imagesBefore: 0 };
+    const book = [
+      chapter(0, { chapterStarts: [start] }),
+      chapter(1), // carries chapter one on
+      // An image opens the file; the border goes above it. A second chapter starts half way.
+      chapter(2, {
+        textLength: 750,
+        imageOffsets: [0],
+        chapterStarts: [start, start, { textOffset: 375, imagesBefore: 1 }],
+      }),
+    ];
+    // 400 + 400 + (300 + 500) = 1600px
+    const view = buildOverview(book, metrics(), [])!;
+    expect(view.chapters).toEqual([800 / 1600, 1450 / 1600]);
+    // With real heights the borders move along.
+    const measured = { sections: [{ index: 0, top: 0, height: 800 }] };
+    expect(buildOverview(book, metrics(measured), [])!.chapters[0]).toBeCloseTo(0.5);
   });
 
   it('returns nothing for an empty book', () => {

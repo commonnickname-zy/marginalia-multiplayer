@@ -8,14 +8,13 @@ import { FakeReader } from './fakeReader';
 
 afterEach(cleanup);
 
-const thread = (id: string, cfiRange: string, source: NoteThread['source'] = 'shared') =>
-  ({ id, cfiRange, source }) as NoteThread;
+const thread = (id: string, cfiRange: string) => ({ id, cfiRange }) as NoteThread;
 
 // Chapter 1 (two passages, paragraph 2 before paragraph 10), chapter 2, chapter 3.
 const EARLY = thread('early', 'epubcfi(/6/2!/4/4,/1:0,/1:5)');
-const LATE = thread('late', 'epubcfi(/6/2!/4/20,/1:0,/1:5)', 'private');
+const LATE = thread('late', 'epubcfi(/6/2!/4/20,/1:0,/1:5)');
 const SECOND = thread('second', 'epubcfi(/6/4!/4/2,/1:0,/1:5)');
-const THIRD = thread('third', 'epubcfi(/6/6!/4/2,/1:0,/1:5)', 'private');
+const THIRD = thread('third', 'epubcfi(/6/6!/4/2,/1:0,/1:5)');
 const ALL = [THIRD, LATE, SECOND, EARLY];
 
 const metrics = (scrollTop: number): ScrollMetrics => ({

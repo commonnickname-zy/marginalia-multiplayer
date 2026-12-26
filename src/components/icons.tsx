@@ -60,8 +60,6 @@ export const keyIcon = icon(
 );
 export const closeIcon = icon(<path d="M6 6l12 12M18 6L6 18" />);
 export const postIcon = icon(<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z" />);
-/** Kept on this device. */
-export const privateIcon = icon(<path d="M5.5 11h13v9h-13zM8 11V7.5a4 4 0 0 1 8 0V11" />);
 export const editIcon = icon(<path d="M4 20l1-4.5L16 4.5l3.5 3.5-11 11zM13.5 7l3.5 3.5" />);
 export const deleteIcon = icon(<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10.5 11v5m3-5v5" />);
 export const saveIcon = icon(<path d="M4.5 12.5l5 5L19.5 7" />);

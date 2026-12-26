@@ -1,12 +1,5 @@
 import { vi } from 'vitest';
-import type {
-  LocalBook,
-  LocalNote,
-  LocalPreferences,
-  LocalReply,
-  ShelfBook,
-} from '../src/domain/types';
-import type { NoteRepository } from '../src/annotations/noteRepository';
+import type { LocalBook, LocalPreferences, ShelfBook } from '../src/domain/types';
 import type {
   LocalBookRepository,
   NewShelfBook,
@@ -99,42 +92,6 @@ export class FakeReader implements ReaderAdapter {
     this.layoutListeners.add(listener);
     return () => void this.layoutListeners.delete(listener);
   };
-}
-
-export class MemoryNoteRepository implements NoteRepository {
-  notes: LocalNote[] = [];
-  failNextAdd = false;
-
-  async listForBook(fileSha256: string): Promise<LocalNote[]> {
-    return this.notes.filter((n) => n.fileSha256 === fileSha256);
-  }
-
-  async add(note: LocalNote): Promise<void> {
-    if (this.failNextAdd) {
-      this.failNextAdd = false;
-      throw new Error('disk full');
-    }
-    this.notes.push(note);
-  }
-
-  async countsByBook(): Promise<Record<string, number>> {
-    const counts: Record<string, number> = {};
-    for (const { fileSha256 } of this.notes) counts[fileSha256] = (counts[fileSha256] ?? 0) + 1;
-    return counts;
-  }
-
-  async remove(noteId: string): Promise<void> {
-    this.notes = this.notes.filter((n) => n.id !== noteId);
-  }
-
-  async addReply(noteId: string, reply: LocalReply): Promise<LocalNote> {
-    const index = this.notes.findIndex((n) => n.id === noteId);
-    const note = this.notes[index];
-    if (!note) throw new Error('That note no longer exists.');
-    const updated = { ...note, replies: [...note.replies, reply] };
-    this.notes[index] = updated;
-    return updated;
-  }
 }
 
 export class MemoryShelfRepository implements ShelfRepository {

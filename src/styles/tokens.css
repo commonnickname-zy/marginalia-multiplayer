@@ -29,6 +29,10 @@
   --space-4: 1.5rem;
   --space-5: 2.5rem;
 
+  /* Under the pointer: laid over whatever a control's own background is. */
+  --hover-tint: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --hover-ring: color-mix(in srgb, var(--color-accent) 40%, transparent);
+
   --radius: 6px;
   --reading-width: 42rem;
   --sidebar-width: 14rem;

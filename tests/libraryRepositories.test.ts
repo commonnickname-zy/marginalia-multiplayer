@@ -2,8 +2,7 @@
 import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
-import { IndexedDbNoteRepository } from '../src/annotations/noteRepository';
-import type { LocalNote, ShelfBook } from '../src/domain/types';
+import type { ShelfBook } from '../src/domain/types';
 import {
   IndexedDbLocalBookRepository,
   IndexedDbPreferencesRepository,
@@ -19,17 +18,6 @@ const shelfBook = (id: string, fileSha256: string, addedAt: string): ShelfBook =
   title: `Book ${id}`,
   fileSha256,
   addedAt,
-});
-
-const note = (id: string, fileSha256: string): LocalNote => ({
-  id,
-  fileSha256,
-  cfiRange: 'epubcfi(/6/2!/4/2,/1:0,/1:5)',
-  quote: 'quote',
-  pseudonym: 'You',
-  body: 'body',
-  createdAt: '2024-01-01T00:00:00.000Z',
-  replies: [],
 });
 
 describe('IndexedDbShelfCache', () => {
@@ -87,35 +75,28 @@ describe('IndexedDbPreferencesRepository', () => {
   });
 });
 
-describe('note counts', () => {
-  it('counts notes per file hash and omits books without notes', async () => {
-    const repo = new IndexedDbNoteRepository(freshName());
-    await repo.add(note('1', 'h1'));
-    await repo.add(note('2', 'h1'));
-    await repo.add(note('3', 'h2'));
-    expect(await repo.countsByBook()).toEqual({ h1: 2, h2: 1 });
-  });
-});
-
 describe('database migration', () => {
-  it('keeps Stage 2 notes when upgrading from version 1', async () => {
+  it('adds the library stores to a version 1 database, leaving its private notes alone', async () => {
     const name = freshName();
     const v1 = await openDB(name, 1, {
       upgrade(db) {
         db.createObjectStore('notes', { keyPath: 'id' }).createIndex('by-book', 'fileSha256');
       },
     });
-    await v1.add('notes', note('old', 'h1'));
+    await v1.add('notes', { id: 'old', fileSha256: 'h1', body: 'mine' });
     v1.close();
 
-    const upgraded = await openMarginaliaDb(name);
-    expect([...upgraded.objectStoreNames].sort()).toEqual([
-      'books',
-      'notes',
-      'preferences',
-      'shelf',
-    ]);
-    expect((await upgraded.get('notes', 'old'))?.fileSha256).toBe('h1');
-    upgraded.close();
+    (await openMarginaliaDb(name)).close();
+    // Read back without the app's schema, which no longer knows the store.
+    const plain = await openDB(name);
+    expect([...plain.objectStoreNames].sort()).toEqual(['books', 'notes', 'preferences', 'shelf']);
+    expect(await plain.get('notes', 'old')).toMatchObject({ body: 'mine' });
+    plain.close();
+  });
+
+  it('keeps no store for private notes in a new browser', async () => {
+    const db = await openMarginaliaDb(freshName());
+    expect([...db.objectStoreNames].sort()).toEqual(['books', 'preferences', 'shelf']);
+    db.close();
   });
 });

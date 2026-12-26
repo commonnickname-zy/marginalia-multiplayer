@@ -4,11 +4,15 @@ import type { NoteThread } from '../src/annotations/threads';
 import { OverviewStrip } from '../src/overview/OverviewStrip';
 import { FakeReader } from './fakeReader';
 
-const chapter = (index: number) => ({ index, textLength: 1000, imageOffsets: [] as number[] });
+const chapter = (index: number) => ({
+  index,
+  textLength: 1000,
+  imageOffsets: [] as number[],
+  chapterStarts: index === 1 ? [] : [{ textOffset: 0, imagesBefore: 0 }],
+});
 
-const thread = (id: string, cfiRange: string, source: NoteThread['source']): NoteThread => ({
+const thread = (id: string, cfiRange: string): NoteThread => ({
   id,
-  source,
   cfiRange,
   quote: 'q',
   authorKey: 'someone',
@@ -56,10 +60,7 @@ describe('overview strip', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  const threads = [
-    thread('a', 'epubcfi(/6/4!/4/2)', 'shared'),
-    thread('b', 'epubcfi(/6/8!/4/2)', 'private'),
-  ];
+  const threads = [thread('a', 'epubcfi(/6/4!/4/2)'), thread('b', 'epubcfi(/6/8!/4/2)')];
 
   async function renderStrip() {
     const view = render(<OverviewStrip adapter={reader} ready threads={threads} />);
@@ -75,7 +76,12 @@ describe('overview strip', () => {
     expect(viewport.style.height).toBe('25%');
     const marks = [...container.querySelectorAll<HTMLElement>('.overview__mark')];
     expect(marks.map((m) => m.style.top)).toEqual(['25%', '87.5%']);
-    expect(marks.map((m) => m.dataset.source)).toEqual(['shared', 'private']);
+  });
+
+  it('shows a border between chapters', async () => {
+    const { container } = await renderStrip();
+    const borders = [...container.querySelectorAll<HTMLElement>('.overview__chapter')];
+    expect(borders.map((b) => b.style.top)).toEqual(['50%', '75%']);
   });
 
   it('follows the scroll position', async () => {
