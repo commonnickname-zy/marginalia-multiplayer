@@ -1,22 +1,17 @@
 - Rich theme selection (copy VSC themes?)
 - Fermat recommendation in banner?
 
-
 - "The server sent an unexpected reply" - what reply? show more info
 
 - add pictures, gifs, or draw in browser
 
 - color-coded user comments in the overview
 
-
-
 - unread comments notifications
-
 
 - adjustable section borders
 
-
-- move search widget into the header
 - vertical/horizontal header adjustments
-- move the scrollbar all the way to the right, 
-with just a line separating reader and comments
+
+- notes section gets a bit different background, to separate it from the reader; ditto chapter column
+- "download export" icon for the button
