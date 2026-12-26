@@ -27,14 +27,18 @@ export function AppHeader({
   const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <header className="app-header">
-      <div className="app-file">
+      <div className="app-file app-file--book">
         {onBackToShelf && (
           <Button variant="quiet" onClick={onBackToShelf}>
             ← Shelf
           </Button>
         )}
         <h1 className="app-title">Shared Marginalia</h1>
-        {reading && <span className="app-file__info">{reading.title}</span>}
+        {reading && (
+          <span className="app-file__info" title={reading.title}>
+            {reading.title}
+          </span>
+        )}
       </div>
       {controls}
       <div className="app-file">

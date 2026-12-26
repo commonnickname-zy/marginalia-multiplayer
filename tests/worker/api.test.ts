@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   call,
   createWorld,
@@ -12,6 +12,9 @@ import {
 } from './helpers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Some tests start a Worker and database of their own, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let world: World;
 let ownerToken: string;

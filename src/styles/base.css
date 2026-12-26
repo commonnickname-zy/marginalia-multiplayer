@@ -51,6 +51,12 @@ body {
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  white-space: nowrap;
+}
+
+/* The book title gives way. Its full length would otherwise push the rest onto a second row. */
+.app-file--book {
+  flex: 1 1 20rem;
 }
 
 .app-file__info {
@@ -59,7 +65,6 @@ body {
   color: var(--color-ink-muted);
   font-size: 0.75rem;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .app-sidebar {

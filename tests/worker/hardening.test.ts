@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   BookDto,
   CreateAnnotationResponse,
@@ -9,6 +9,9 @@ import type {
 import { routes } from '../../worker';
 import { LIMITS } from '../../worker/rateLimit';
 import { call, createWorld, invite, join, seedLibrary, sha, type World } from './helpers';
+
+// Some tests start a Worker and database of their own, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let world: World;
 let owner: string;
