@@ -167,9 +167,6 @@ export function useCommentNavigation(
     openRequest,
     previous: () => step(-1),
     next: () => step(1),
-    openCurrent: () => {
-      if (cursorRef.current) requestOpen(cursorRef.current);
-    },
     /** Jumps to one note and then opens its thread. */
     show: (threadId: string) => {
       const thread = orderedRef.current.find((t) => t.id === threadId);

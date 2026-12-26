@@ -1,4 +1,4 @@
-import { Button } from './Button';
+import { nextIcon, previousIcon } from './icons';
 
 export interface CommentNavProps {
   count: number;
@@ -6,39 +6,41 @@ export interface CommentNavProps {
   position: number | null;
   onPrevious: () => void;
   onNext: () => void;
-  onOpen: () => void;
 }
 
-export function CommentNav({ count, position, onPrevious, onNext, onOpen }: CommentNavProps) {
+/** Arrows that float over the notes column: up to the previous note, down to the next. */
+export function CommentNav({ count, position, onPrevious, onNext }: CommentNavProps) {
   const total = count === 0 ? 'No notes' : count === 1 ? '1 note' : `${count} notes`;
   return (
     <div className="comment-nav" role="group" aria-label="Note navigation">
-      <Button
-        variant="quiet"
-        disabled={count === 0}
-        aria-label="Previous note"
-        aria-keyshortcuts="Alt+Shift+P"
-        title="Previous note (Alt+Shift+P)"
-        onClick={onPrevious}
-      >
-        ‹
-      </Button>
-      <span role="status" className="comment-nav__position">
+      {count > 0 && (
+        <button
+          type="button"
+          className="comment-nav__arrow comment-nav__arrow--previous"
+          aria-label="Previous note"
+          aria-keyshortcuts="Alt+Shift+P"
+          title="Previous note (Alt+Shift+P)"
+          onClick={onPrevious}
+        >
+          {previousIcon}
+        </button>
+      )}
+      {/* On screen each note shows its own number; this announces the one jumped to. */}
+      <span role="status" className="visually-hidden">
         {position === null ? total : `${position} of ${count}`}
       </span>
-      <Button
-        variant="quiet"
-        disabled={count === 0}
-        aria-label="Next note"
-        aria-keyshortcuts="Alt+Shift+N"
-        title="Next note (Alt+Shift+N)"
-        onClick={onNext}
-      >
-        ›
-      </Button>
-      <Button variant="quiet" disabled={position === null} aria-label="Open note" onClick={onOpen}>
-        Open
-      </Button>
+      {count > 0 && (
+        <button
+          type="button"
+          className="comment-nav__arrow comment-nav__arrow--next"
+          aria-label="Next note"
+          aria-keyshortcuts="Alt+Shift+N"
+          title="Next note (Alt+Shift+N)"
+          onClick={onNext}
+        >
+          {nextIcon}
+        </button>
+      )}
     </div>
   );
 }

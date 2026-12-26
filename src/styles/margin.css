@@ -104,6 +104,8 @@
 }
 
 .margin-preview {
+  --note-bg: var(--color-surface);
+
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -112,7 +114,7 @@
   border: 1px solid var(--color-border);
   border-left: 3px solid var(--color-accent);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: var(--note-bg);
   color: var(--color-ink);
   font-size: 0.8125rem;
   line-height: 1.3;
@@ -120,43 +122,64 @@
 
 .margin-preview:hover,
 .margin-preview[aria-expanded='true'] {
-  background: #fff;
+  --note-bg: #fff;
+
   border-color: var(--color-accent);
 }
 
 .margin-preview[data-emphasised='true'] {
-  background: #fff;
+  --note-bg: #fff;
+
   outline: 3px solid var(--color-focus);
 }
 
-/* Previous/next note, pinned to the top of the sidebar. */
-.comment-nav {
-  position: sticky;
-  z-index: 1;
-  top: calc(-1 * var(--space-3));
+/* Previous/next note: bare arrows floating over the column. The halo sets them off from a note. */
+.comment-nav__arrow {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
   display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: calc(-1 * var(--space-3)) 0 var(--space-3);
-  padding: var(--space-3) 0 var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg);
+  padding: 2px var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  cursor: pointer;
+  filter: drop-shadow(0 0 2px var(--color-bg)) drop-shadow(0 1px 3px rgb(43 38 32 / 0.45));
+  opacity: 0.75;
+  transform: translateX(-50%);
 }
 
-.comment-nav .btn {
-  padding: var(--space-1) var(--space-2);
+.comment-nav__arrow svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.5;
 }
 
-.comment-nav__position {
-  flex: 1;
-  color: var(--color-ink-muted);
-  font-size: 0.8125rem;
-  text-align: center;
-  white-space: nowrap;
+.comment-nav__arrow:hover,
+.comment-nav__arrow:focus-visible {
+  opacity: 1;
+}
+
+.comment-nav__arrow--previous {
+  top: 0;
+}
+
+.comment-nav__arrow--next {
+  bottom: 0;
+}
+
+.margin-preview__header {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .margin-preview__author {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-ink-muted);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -164,8 +187,8 @@
 
 .margin-preview__body {
   display: -webkit-box;
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  max-height: 2.6em; /* two lines */
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -177,6 +200,18 @@
   flex: none;
   color: var(--color-accent);
   font-size: 0.6875rem;
+}
+
+/* In the corner, over the end of the second line of a long note, which fades out before it. */
+.margin-preview__number {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 5px var(--space-2) 8px var(--space-4);
+  background: linear-gradient(to right, transparent, var(--note-bg) var(--space-4));
+  color: var(--color-ink-muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
 }
 
 .margin-action,

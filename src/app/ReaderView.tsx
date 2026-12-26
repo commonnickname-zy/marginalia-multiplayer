@@ -108,13 +108,6 @@ export function ReaderView({
       )}
 
       <div className="app-sidebar">
-        <CommentNav
-          count={navigation.count}
-          position={navigation.position}
-          onPrevious={navigation.previous}
-          onNext={navigation.next}
-          onOpen={navigation.openCurrent}
-        />
         <SearchPanel
           adapter={adapter}
           ready={reader.status === 'ready'}
@@ -163,6 +156,12 @@ export function ReaderView({
       </main>
 
       <aside ref={marginRef} className="app-margin" aria-label="Margin notes">
+        <CommentNav
+          count={navigation.count}
+          position={navigation.position}
+          onPrevious={navigation.previous}
+          onNext={navigation.next}
+        />
         <MarginNotes
           adapter={reader.adapter}
           hostRef={reader.containerRef}

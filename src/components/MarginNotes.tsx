@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { inDocumentOrder } from '../annotations/commentOrder';
 import { layoutPreviews } from '../annotations/layout';
 import {
   authorColor,
@@ -14,6 +15,8 @@ import { FloatingPanel } from './FloatingPanel';
 import { NoteComposer, StackPanel, ThreadPanel, type NoteDestination } from './NotePanels';
 
 export const PREVIEW_HEIGHT = 68;
+/** Kept clear at both ends for the arrows of CommentNav, which would cover what is under them. */
+export const ARROW_STRIP = 32;
 const ACTION_HEIGHT = 36;
 const STACK_HEIGHT = 36;
 const GAP = 8;
@@ -80,15 +83,23 @@ export function MarginNotes({
     ],
     [threads, selection],
   );
-  const { anchors, unresolved, minY, maxY } = useMarginAnchors(
+  const { anchors, unresolved, ...surface } = useMarginAnchors(
     adapter,
     hostRef,
     layerRef,
     requests,
     REACH_ABOVE,
   );
+  const strip = threads.length > 0 ? ARROW_STRIP : 0;
+  const minY = surface.minY + strip;
+  const maxY = surface.maxY - strip;
   const threadById = useMemo(
     () => new Map(threads.map((thread) => [thread.id, thread])),
+    [threads],
+  );
+  // The place of each discussion in the book, as previous/next counts them. Replies do not count.
+  const numberById = useMemo(
+    () => new Map(inDocumentOrder(threads).map((thread, i) => [thread.id, i + 1])),
     [threads],
   );
   const unplacedCount = unresolved.filter((id) => id !== SELECTION_ID).length;
@@ -96,15 +107,22 @@ export function MarginNotes({
   const layout = useMemo(
     () =>
       layoutPreviews(
-        anchors.map((anchor) => ({
-          id: anchor.id,
-          targetY: anchor.top,
-          height: anchor.id === SELECTION_ID ? ACTION_HEIGHT : PREVIEW_HEIGHT,
-          pinned: anchor.id === SELECTION_ID || anchor.id === emphasisId,
-        })),
+        anchors
+          // A note that starts below the visible part must not push the ones in it.
+          .filter((anchor) => anchor.id === SELECTION_ID || anchor.top < maxY)
+          .map((anchor) => ({
+            id: anchor.id,
+            // The action for a selected line that is in view must be in view too.
+            targetY:
+              anchor.id === SELECTION_ID && anchor.top >= minY - strip
+                ? Math.min(Math.max(anchor.top, minY), maxY - ACTION_HEIGHT)
+                : anchor.top,
+            height: anchor.id === SELECTION_ID ? ACTION_HEIGHT : PREVIEW_HEIGHT,
+            pinned: anchor.id === SELECTION_ID || anchor.id === emphasisId,
+          })),
         { minY, maxY, gap: GAP, stackHeight: STACK_HEIGHT },
       ),
-    [anchors, minY, maxY, emphasisId],
+    [anchors, minY, maxY, strip, emphasisId],
   );
 
   // After saving, move focus to the new preview as soon as it has been placed.
@@ -224,11 +242,18 @@ export function MarginNotes({
                 open({ kind: 'thread', threadId: thread.id }, event.currentTarget)
               }
             >
-              <span className="margin-preview__author">{lead.pseudonym}</span>
+              <span className="margin-preview__header">
+                <span className="margin-preview__author">{lead.pseudonym}</span>
+                {meta.length > 0 && (
+                  <span className="margin-preview__meta">{meta.join(' · ')}</span>
+                )}
+              </span>
               <span className="margin-preview__body">
                 {lead.deleted ? 'This comment was deleted.' : lead.body}
               </span>
-              {meta.length > 0 && <span className="margin-preview__meta">{meta.join(' · ')}</span>}
+              <span className="margin-preview__number">
+                {numberById.get(thread.id)} of {threads.length}
+              </span>
             </button>
           );
         })}

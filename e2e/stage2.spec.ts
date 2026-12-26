@@ -107,17 +107,19 @@ async function addNoteOnParagraph(page: Page, prefix: string, body: string) {
 
 type PassageState = 'aligned' | 'hidden' | 'edge' | string;
 
-const PREVIEW_HEIGHT = 68; // keep in step with MarginNotes
+// Keep both in step with MarginNotes.
+const PREVIEW_HEIGHT = 68;
+const ARROW_STRIP = 32;
 
 /**
  * Compares the preview with the passage: aligned within 2px while any part of the preview is in
- * the reading surface, absent once none of it is. Within 3px of either edge the preview may be
+ * the notes column (between its arrows), absent once none of it is. Within 3px of either edge the preview may be
  * mounted or not, so that state is reported separately.
  */
 async function passageState(page: Page, prefix: string, body: string): Promise<PassageState> {
   // One evaluate so the passage, the host and the preview are read from the same frame of layout.
   const s = await page.evaluate(
-    ({ startsWith, text }) => {
+    ({ startsWith, text, strip }) => {
       let top: number | null = null;
       for (const frame of document.querySelectorAll('iframe')) {
         const doc = frame.contentDocument;
@@ -137,12 +139,12 @@ async function passageState(page: Page, prefix: string, body: string): Promise<P
       );
       return {
         top,
-        hostTop: host.top,
-        hostBottom: host.bottom,
+        hostTop: host.top + strip,
+        hostBottom: host.bottom - strip,
         previews: previews.map((e) => e.getBoundingClientRect().top),
       };
     },
-    { startsWith: prefix, text: body },
+    { startsWith: prefix, text: body, strip: ARROW_STRIP },
   );
   const count = s.previews.length;
   if (s.top === null) return count === 0 ? 'hidden' : 'preview-without-rendered-passage';
@@ -200,9 +202,11 @@ async function expectCleanMargin(page: Page) {
     );
     // Previews may stick out of the surface (they are cut off); the stack is always reachable.
     if (tile.text.includes('more notes here')) {
-      expect(tile.y, `${tile.text} below the top edge`).toBeGreaterThanOrEqual(host.y - 0.5);
-      expect(tile.y + tile.height, `${tile.text} above the bottom edge`).toBeLessThanOrEqual(
-        host.y + host.height + 0.5,
+      expect(tile.y, `${tile.text} below the top arrow`).toBeGreaterThanOrEqual(
+        host.y + ARROW_STRIP - 0.5,
+      );
+      expect(tile.y + tile.height, `${tile.text} above the bottom arrow`).toBeLessThanOrEqual(
+        host.y + host.height - ARROW_STRIP + 0.5,
       );
     }
     const next = all[i + 1];
@@ -355,7 +359,8 @@ test.describe('passage-aligned local marginalia', () => {
       const [tile] = await tiles(page, '.margin-preview');
       return (
         tile !== undefined &&
-        (tile.y < host.y - 1 || tile.y + tile.height > host.y + host.height + 1)
+        (tile.y < host.y + ARROW_STRIP - 1 ||
+          tile.y + tile.height > host.y + host.height - ARROW_STRIP + 1)
       );
     };
 

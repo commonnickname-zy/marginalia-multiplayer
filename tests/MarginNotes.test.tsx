@@ -161,26 +161,26 @@ describe('margin notes', () => {
       note('bottom', 'cfi-bottom'),
       note('below', 'cfi-below'),
     ];
-    // The surface spans 50..850; a preview is 68 tall.
+    // The surface spans 50..850 and the arrows take 32 at each end; a preview is 68 tall.
     reader.anchorTops.set('cfi-gone', -90); // its preview ends at -22: no visible part
-    reader.anchorTops.set('cfi-top', 0); // 50 px of it are above the surface, 18 visible
-    reader.anchorTops.set('cfi-bottom', 840); // top 10 px visible
-    reader.anchorTops.set('cfi-below', 850); // starts at the edge: not visible
+    reader.anchorTops.set('cfi-top', 24); // it ends at 92: 10 px visible
+    reader.anchorTops.set('cfi-bottom', 808); // top 10 px visible
+    reader.anchorTops.set('cfi-below', 818); // starts at the edge: not visible
     await openBook();
 
-    await waitFor(() => expect(tops()).toEqual(['0px', '840px']));
+    await waitFor(() => expect(tops()).toEqual(['24px', '808px']));
     expect(document.querySelector('.margin-clip')).toHaveStyle({
-      clipPath: 'inset(50px 0 calc(100% - 850px) 0)',
+      clipPath: 'inset(82px 0 calc(100% - 818px) 0)',
     });
 
-    reader.anchorTops.set('cfi-top', 1);
-    reader.anchorTops.set('cfi-bottom', 838);
+    reader.anchorTops.set('cfi-top', 25);
+    reader.anchorTops.set('cfi-bottom', 806);
     act(() => reader.layoutListener?.());
-    await waitFor(() => expect(tops()).toEqual(['1px', '838px']));
+    await waitFor(() => expect(tops()).toEqual(['25px', '806px']));
 
-    reader.anchorTops.set('cfi-bottom', 850);
+    reader.anchorTops.set('cfi-bottom', 818);
     act(() => reader.layoutListener?.());
-    await waitFor(() => expect(tops()).toEqual(['1px']));
+    await waitFor(() => expect(tops()).toEqual(['25px']));
   });
 
   it('keeps adjacent previews from overlapping', async () => {
@@ -202,8 +202,8 @@ describe('margin notes', () => {
     });
     const user = await openBook();
 
-    const stack = await screen.findByRole('button', { name: '10 more notes here' });
-    expect(previews()).toHaveLength(10);
+    const stack = await screen.findByRole('button', { name: '11 more notes here' });
+    expect(previews()).toHaveLength(9);
 
     await user.click(stack);
     const dialog = screen.getByRole('dialog', { name: 'Notes in this area' });
