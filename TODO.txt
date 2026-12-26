@@ -2,14 +2,13 @@
 
 - "The server sent an unexpected reply" - what reply? show more info
 
-- add pictures, gifs, or draw in browser
 
-- unread comments notifications
+- new comments notifications
 
 
 - vertical/horizontal header adjustments
 
 - "help" section with the controls explanations
 
-- more hover-on animations for clickable things
-- do we really need private drafts?
+
+- browser tab icon
