@@ -6,6 +6,9 @@
 - add pictures, gifs, or draw in browser
 
 - color-coded user comments in the overview
+- Then, in "Signed in as X" label, the X, username, should be clickable, and colored. Upon clicking, a color picker is opened, 
+and the user can pick their color. The color will influence the visible instances of their names,
+as well as the color of the markers in the overview.
 
 - unread comments notifications
 
