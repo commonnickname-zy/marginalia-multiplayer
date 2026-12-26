@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
+import { AuthorColorsProvider, AuthorName } from '../components/AuthorName';
 import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/noteRepository';
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
+import { ColorPicker } from '../components/ColorPicker';
 import { HeaderPanel } from '../components/HeaderPanel';
 import { membersIcon } from '../components/icons';
 import { MembersPanel } from '../components/MembersPanel';
@@ -22,6 +24,7 @@ import { readEpubCover, readEpubMetadata } from '../reader/epubMetadata';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { useTheme } from '../theme/useTheme';
 import { OpenBook } from './OpenBook';
+import { useOwnColor } from './useOwnColor';
 
 const createEpubJsReader = (): ReaderAdapter => new EpubJsReaderAdapter();
 
@@ -29,6 +32,8 @@ export interface AppProps {
   api: ApiClient;
   /** The signed-in member and their library. */
   me: MeResponse;
+  /** Called with what the server says about the member after they changed something. */
+  onMeChange: (me: MeResponse) => void;
   /** Called after the session has ended, so the caller can show the signed-out screen. */
   onSignedOut: () => void;
   createReader?: () => ReaderAdapter;
@@ -41,6 +46,7 @@ export interface AppProps {
 export function App({
   api,
   me,
+  onMeChange,
   onSignedOut,
   createReader = createEpubJsReader,
   noteRepository,
@@ -64,6 +70,7 @@ export function App({
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const { theme, palette, chooseTheme } = useTheme(me.member.id);
+  const ownColor = useOwnColor(api, me, onMeChange);
   const isOwner = me.member.role === 'owner';
 
   const handleFile = useCallback(
@@ -108,7 +115,25 @@ export function App({
       onFile={(file) => void handleFile(file)}
       controls={controls}
       account={{
-        pseudonym: me.member.pseudonym,
+        name: (
+          <HeaderPanel
+            text={
+              <strong data-testid="account-pseudonym">
+                <AuthorName
+                  author={{
+                    authorKey: me.member.id,
+                    pseudonym: me.member.pseudonym,
+                    color: ownColor.color,
+                  }}
+                />
+              </strong>
+            }
+            label="Your color"
+            width={288}
+          >
+            <ColorPicker {...ownColor} />
+          </HeaderPanel>
+        ),
         tools: (
           <>
             <ThemePicker current={theme} onChoose={chooseTheme} />
@@ -124,8 +149,18 @@ export function App({
     />
   );
 
+  const withColors = (page: ReactNode) => (
+    <AuthorColorsProvider
+      ownId={me.member.id}
+      ownColor={ownColor.color}
+      areas={palette?.areas ?? null}
+    >
+      {page}
+    </AuthorColorsProvider>
+  );
+
   if (openBook) {
-    return (
+    return withColors(
       <OpenBook
         key={openBook.id}
         book={openBook}
@@ -140,11 +175,11 @@ export function App({
         onLocalCopy={shelf.offerThumbnail}
         header={renderHeader}
         notice={notice}
-      />
+      />,
     );
   }
 
-  return (
+  return withColors(
     <SingleColumnShell
       header={renderHeader()}
       notice={
@@ -162,6 +197,6 @@ export function App({
         onImportCopy={shelf.importCopy}
         onRemoveCopy={shelf.removeLocalCopy}
       />
-    </SingleColumnShell>
+    </SingleColumnShell>,
   );
 }

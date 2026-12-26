@@ -5,6 +5,8 @@ import type { Theme } from './themes';
 /** Everything on the page that a theme colours. tokens.css has the default for each. */
 export interface Palette {
   scheme: 'light' | 'dark';
+  /** Every background that text of the page is put on. */
+  areas: readonly Rgb[];
   /** CSS custom properties of the page. */
   properties: Record<string, string>;
   /** The book's own text, which the page's properties do not reach. */
@@ -16,17 +18,10 @@ const BLACK: Rgb = [0, 0, 0];
 
 /** What VS Code uses for a theme that does not say. */
 const DEFAULT_INK = { light: '#333333', dark: '#bbbbbb' };
-/** The writers' colours of the default look; a theme only makes them lighter or darker. */
-const AUTHORS = [
-  '#7a3e2b',
-  '#1b5fb4',
-  '#2e6b3e',
-  '#8a3f9a',
-  '#8f5200',
-  '#0e6b73',
-  '#b0305a',
-  '#4b4f9e',
-];
+/** The areas of the default theme, as in tokens.css: page, side columns, notes, raised note. */
+export const DEFAULT_AREAS: readonly Rgb[] = ['#f6f1e7', '#ece4d4', '#fffdf8', '#ffffff'].map(
+  (color) => parseHex(color),
+);
 
 /** Contrast of text: WCAG AA, and more for the book itself, which is read for hours. */
 const TEXT = 4.5;
@@ -97,6 +92,7 @@ export function paletteOf(theme: Theme): Palette {
 
   return {
     scheme,
+    areas,
     properties: {
       '--color-bg': toHex(bg),
       '--color-side': toHex(side),
@@ -115,9 +111,6 @@ export function paletteOf(theme: Theme): Palette {
       '--color-danger': toHex(readable(danger, [dangerArea, ...areas], TEXT)),
       '--color-danger-border': toHex(danger),
       '--color-danger-bg': toHex(dangerArea),
-      ...Object.fromEntries(
-        AUTHORS.map((color, i) => [`--author-${i}`, toHex(readable(parseHex(color), areas, TEXT))]),
-      ),
     },
     chapter: {
       scheme,

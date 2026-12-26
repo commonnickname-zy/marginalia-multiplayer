@@ -57,10 +57,11 @@ export function watchRequests(page: Page): SeenRequest[] {
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
-/** The JSON writes the app may make: book metadata, and notes or comments (text, never files). */
+/** The JSON writes the app may make: book metadata, notes or comments (text, never files), a colour. */
 const allowedWrite = (method: string, pathname: string): number => {
   const path = pathname.replace(UUID, ':id');
   if (method === 'POST' && path === '/api/books') return 1024;
+  if (method === 'PATCH' && path === '/api/me') return 32;
   if (method === 'POST' && path === '/api/books/:id/annotations') return 16384;
   if (method === 'POST' && path === '/api/annotations/:id/comments') return 8192;
   if (method === 'PATCH' && path === '/api/comments/:id') return 8192;

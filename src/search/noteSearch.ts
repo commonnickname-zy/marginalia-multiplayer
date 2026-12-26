@@ -1,4 +1,5 @@
 import { inDocumentOrder } from '../annotations/commentOrder';
+import type { Author } from '../annotations/authorColors';
 import type { NoteThread } from '../annotations/threads';
 import { cleanText, excerptAt, foldText, type Excerpt } from '../reader/textSearch';
 
@@ -6,7 +7,7 @@ export interface NoteMatch extends Excerpt {
   threadId: string;
   cfiRange: string;
   /** Who wrote the matched text, or who marked the passage. */
-  pseudonym: string;
+  author: Author;
   field: 'comment' | 'quote' | 'author';
 }
 
@@ -22,18 +23,18 @@ export function searchNotes(threads: readonly NoteThread[], needle: string): Not
   return inDocumentOrder(threads).flatMap((thread): NoteMatch[] => {
     const live = thread.comments.filter((comment) => !comment.deleted);
     const candidates = [
-      ...live.map((c) => ({ field: 'comment' as const, value: c.body, pseudonym: c.pseudonym })),
-      { field: 'quote' as const, value: thread.quote, pseudonym: thread.pseudonym },
+      ...live.map((c) => ({ field: 'comment' as const, value: c.body, author: c })),
+      { field: 'quote' as const, value: thread.quote, author: thread },
       ...live.map((c) => ({
         field: 'author' as const,
         value: c.pseudonym,
-        pseudonym: c.pseudonym,
+        author: c,
       })),
     ];
-    for (const { field, value, pseudonym } of candidates) {
+    for (const { field, value, author } of candidates) {
       const excerpt = excerptOf(value, needle);
       if (excerpt) {
-        return [{ threadId: thread.id, cfiRange: thread.cfiRange, pseudonym, field, ...excerpt }];
+        return [{ threadId: thread.id, cfiRange: thread.cfiRange, author, field, ...excerpt }];
       }
     }
     return [];

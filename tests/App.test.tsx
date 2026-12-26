@@ -40,6 +40,7 @@ function renderApp(
     <App
       api={api}
       me={me}
+      onMeChange={() => undefined}
       onSignedOut={onSignedOut}
       createReader={() => reader}
       noteRepository={notes}

@@ -7,8 +7,10 @@ import { scrollbarWidth } from '../reader/useScrollbarWidth';
 const EDGE = 8;
 
 export interface HeaderPanelProps {
-  icon: ReactNode;
-  /** Names both the button and the window. */
+  /** The button's icon, or its text. */
+  icon?: ReactNode;
+  text?: ReactNode;
+  /** Names the window, and the button unless it has text of its own. */
   label: string;
   width: number;
   /** Mounted only while the window is open. */
@@ -16,7 +18,7 @@ export interface HeaderPanelProps {
 }
 
 /** A header button that opens a floating window below itself. */
-export function HeaderPanel({ icon, label, width, children }: HeaderPanelProps) {
+export function HeaderPanel({ icon, text, label, width, children }: HeaderPanelProps) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const open = place !== null;
@@ -43,13 +45,26 @@ export function HeaderPanel({ icon, label, width, children }: HeaderPanelProps) 
 
   return (
     <span ref={anchorRef} className="header-panel">
-      <IconButton
-        icon={icon}
-        label={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={show}
-      />
+      {text ? (
+        <button
+          type="button"
+          className="text-button"
+          title={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={show}
+        >
+          {text}
+        </button>
+      ) : (
+        <IconButton
+          icon={icon}
+          label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={show}
+        />
+      )}
       {place && (
         <FloatingPanel label={label} {...place} width={width} onClose={close}>
           <header className="panel__header">

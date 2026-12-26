@@ -13,6 +13,7 @@ export interface Principal {
   libraryId: string;
   pseudonym: string;
   role: Role;
+  color: string | null;
 }
 
 const insecure = (env: Env) => env.DEV_INSECURE_COOKIES === 'true';
@@ -59,6 +60,7 @@ interface PrincipalRow {
   library_id: string;
   pseudonym: string;
   role: Role;
+  color: string | null;
 }
 
 export async function authenticate(
@@ -69,7 +71,7 @@ export async function authenticate(
   const token = readSessionToken(request, env);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT s.id AS session_id, m.id AS member_id, m.library_id, m.pseudonym, m.role
+    `SELECT s.id AS session_id, m.id AS member_id, m.library_id, m.pseudonym, m.role, m.color
        FROM session s JOIN member m ON m.id = s.member_id
       WHERE s.token_hash = ?1 AND s.revoked_at IS NULL AND s.expires_at > ?2
         AND m.revoked_at IS NULL`,
@@ -83,6 +85,7 @@ export async function authenticate(
     libraryId: row.library_id,
     pseudonym: row.pseudonym,
     role: row.role,
+    color: row.color,
   };
 }
 

@@ -28,6 +28,7 @@ interface CommentRow {
   annotation_id: string;
   author_id: string;
   pseudonym: string;
+  color: string | null;
   body: string;
   version: number;
   created_at: string;
@@ -43,6 +44,7 @@ const toCommentDto = (row: CommentRow): CommentDto => ({
   id: row.id,
   authorId: row.author_id,
   pseudonym: row.pseudonym,
+  ...(row.color ? { color: row.color } : {}),
   // A tombstone never carries text, whatever the row holds.
   body: row.deleted_at ? '' : row.body,
   createdAt: row.created_at,
@@ -51,7 +53,7 @@ const toCommentDto = (row: CommentRow): CommentDto => ({
   deleted: row.deleted_at !== null,
 });
 
-const COMMENT_COLUMNS = `c.id, c.annotation_id, c.author_id, m.pseudonym, c.body, c.version,
+const COMMENT_COLUMNS = `c.id, c.annotation_id, c.author_id, m.pseudonym, m.color, c.body, c.version,
        c.created_at, c.updated_at, c.deleted_at, a.deleted_at AS annotation_deleted_at`;
 
 /** One comment, only if its book belongs to the caller's library. */

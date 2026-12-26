@@ -13,6 +13,7 @@ const thread = (id: string, cfiRange: string, source: NoteThread['source']): Not
   quote: 'q',
   authorKey: 'someone',
   pseudonym: 'Someone',
+  color: null,
   createdAt: '2024-01-01T00:00:00.000Z',
   comments: [],
 });

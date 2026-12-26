@@ -2,10 +2,20 @@ import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTHOR_COLORS } from '../src/annotations/authorColors';
 import { ThemePicker } from '../src/components/ThemePicker';
 import { colorsCss } from '../src/reader/colorsCss';
-import { contrast, hue, isDark, mix, parseHex, toHex, type Rgb } from '../src/theme/color';
-import { paletteOf } from '../src/theme/palette';
+import {
+  contrast,
+  hue,
+  isDark,
+  mix,
+  parseHex,
+  readable,
+  toHex,
+  type Rgb,
+} from '../src/theme/color';
+import { DEFAULT_AREAS, paletteOf } from '../src/theme/palette';
 import { sortThemes } from '../src/theme/sortThemes';
 import { fetchThemes, loadTheme, saveTheme, toTheme, type Theme } from '../src/theme/themes';
 import { useTheme } from '../src/theme/useTheme';
@@ -72,11 +82,15 @@ describe('the bundled themes', () => {
   });
 
   it.each(bundled.map((theme) => [theme.name, theme] as const))('%s can be read', (_, theme) => {
-    const { scheme, properties, chapter } = paletteOf(theme);
+    const { scheme, properties, chapter, areas: names } = paletteOf(theme);
     expect(scheme).toBe(theme.type);
     const color = (name: string) => parseHex(properties[`--color-${name}`]!);
     const areas = ['bg', 'side', 'surface', 'raised'].map(color);
-    const authors = Array.from({ length: 8 }, (_, i) => parseHex(properties[`--author-${i}`]!));
+    expect(names).toEqual(areas);
+    // Whatever members choose, down to what is invisible on the page itself.
+    const authors = [...AUTHOR_COLORS.map((c) => c.color), '#ffffff', '#000000', '#ffff00'].map(
+      (chosen) => readable(parseHex(chosen), names, 4.5),
+    );
     const texts = [color('ink'), color('ink-muted'), color('accent'), color('danger'), ...authors];
     for (const area of areas) {
       for (const text of texts) expect(contrast(text, area)).toBeGreaterThanOrEqual(4.5);
@@ -112,6 +126,13 @@ describe('paletteOf', () => {
       colors: { ...day.colors, 'sideBar.background': '#101010' },
     });
     expect(isDark(parseHex(properties['--color-side']!))).toBe(false);
+  });
+
+  it('knows the areas of the default theme', () => {
+    const areas = ['bg', 'side', 'surface', 'raised'].map(
+      (name) => new RegExp(`--color-${name}: (#\\w+)`).exec(tokens)![1]!,
+    );
+    expect(DEFAULT_AREAS).toEqual(areas.map((area) => parseHex(area)));
   });
 
   it('sets every colour the default theme has, and no other', () => {

@@ -9,7 +9,7 @@ import {
 import { addBook, listBooks } from './routes/books';
 import { exportLibrary } from './routes/export';
 import { createInvitation, listMembers, revokeMember } from './routes/members';
-import { getLibrary, getMe, logout, redeemInvitation } from './routes/session';
+import { getLibrary, getMe, logout, redeemInvitation, setColor } from './routes/session';
 import { addThumbnail, getThumbnail } from './routes/thumbnails';
 
 type Handler = (request: Request, env: Env, clock: Clock, params: string[]) => Promise<Response>;
@@ -32,6 +32,7 @@ export const routes: Route[] = [
     public: true,
   },
   { method: 'GET', pattern: /^\/api\/me$/, handler: getMe },
+  { method: 'PATCH', pattern: /^\/api\/me$/, handler: setColor },
   // Clears the cookie and reveals nothing, so it needs no session.
   { method: 'POST', pattern: /^\/api\/logout$/, handler: logout, public: true },
   { method: 'GET', pattern: /^\/api\/library$/, handler: getLibrary },

@@ -1,5 +1,6 @@
 import {
   parseRedeemRequest,
+  parseSetColorRequest,
   type LibraryDto,
   type MeResponse,
   type MemberDto,
@@ -10,8 +11,10 @@ import {
   clearedSessionCookie,
   readSessionToken,
   requireMember,
+  requireMemberToWrite,
   sessionCookie,
   sessionExpiry,
+  type Principal,
 } from '../auth';
 import { HttpError, json, noContent, readJson, type Clock, type Env } from '../http';
 import { assertBelowLimit, clientSubject, consume, LIMITS } from '../rateLimit';
@@ -133,15 +136,31 @@ async function redeem(request: Request, env: Env, clock: Clock): Promise<Respons
   return json(body, 201, { 'Set-Cookie': sessionCookie(env, sessionToken) });
 }
 
-export async function getMe(request: Request, env: Env, clock: Clock): Promise<Response> {
-  const principal = await requireMember(request, env, clock);
+async function describeSelf(env: Env, principal: Principal): Promise<Response> {
   const member: MemberDto = {
     id: principal.memberId,
     pseudonym: principal.pseudonym,
     role: principal.role,
+    ...(principal.color ? { color: principal.color } : {}),
   };
   const body: MeResponse = { member, library: await loadLibrary(env, principal.libraryId) };
   return json(body);
+}
+
+export async function getMe(request: Request, env: Env, clock: Clock): Promise<Response> {
+  return describeSelf(env, await requireMember(request, env, clock));
+}
+
+/** Changes the caller's own colour; nobody can change another member's. */
+export async function setColor(request: Request, env: Env, clock: Clock): Promise<Response> {
+  const principal = await requireMemberToWrite(request, env, clock);
+  const parsed = parseSetColorRequest(await readJson(request));
+  if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
+  const { color } = parsed.value;
+  await env.DB.prepare('UPDATE member SET color = ?1 WHERE id = ?2')
+    .bind(color, principal.memberId)
+    .run();
+  return describeSelf(env, { ...principal, color });
 }
 
 export async function getLibrary(request: Request, env: Env, clock: Clock): Promise<Response> {

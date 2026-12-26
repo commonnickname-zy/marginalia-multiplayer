@@ -46,6 +46,7 @@ interface MemberRow {
   id: string;
   pseudonym: string;
   role: Role;
+  color: string | null;
   created_at: string;
   revoked_at: string | null;
 }
@@ -53,7 +54,7 @@ interface MemberRow {
 export async function listMembers(request: Request, env: Env, clock: Clock): Promise<Response> {
   const principal = await requireOwner(request, env, clock);
   const { results } = await env.DB.prepare(
-    `SELECT id, pseudonym, role, created_at, revoked_at FROM member
+    `SELECT id, pseudonym, role, color, created_at, revoked_at FROM member
       WHERE library_id = ?1 ORDER BY created_at, id`,
   )
     .bind(principal.libraryId)
@@ -62,6 +63,7 @@ export async function listMembers(request: Request, env: Env, clock: Clock): Pro
     id: row.id,
     pseudonym: row.pseudonym,
     role: row.role,
+    ...(row.color ? { color: row.color } : {}),
     createdAt: row.created_at,
     ...(row.revoked_at ? { revokedAt: row.revoked_at } : {}),
   }));

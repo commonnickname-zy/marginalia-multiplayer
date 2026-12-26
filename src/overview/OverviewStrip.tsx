@@ -1,5 +1,6 @@
-import { useRef, type CSSProperties, type PointerEvent } from 'react';
-import { authorColor, type NoteThread } from '../annotations/threads';
+import { useRef, type PointerEvent } from 'react';
+import { useAuthorStyle } from '../annotations/authorColors';
+import type { NoteThread } from '../annotations/threads';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { useOverview } from './useOverview';
 
@@ -22,6 +23,7 @@ const percent = (fraction: number) => `${(fraction * 100).toFixed(3)}%`;
 export function OverviewStrip({ adapter, ready, threads }: OverviewStripProps) {
   const requests = threads.map(({ id, cfiRange }) => ({ id, cfiRange }));
   const { overview, jumpTo } = useOverview(adapter, ready, requests);
+  const authorStyle = useAuthorStyle();
   const stripRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
@@ -90,8 +92,7 @@ export function OverviewStrip({ adapter, ready, threads }: OverviewStripProps) {
                 key={mark.id}
                 className="overview__mark"
                 data-source={thread.source}
-                data-author-color={authorColor(thread.authorKey)}
-                style={{ top: percent(mark.at) } as CSSProperties}
+                style={{ top: percent(mark.at), ...authorStyle(thread) }}
               />
             );
           })}

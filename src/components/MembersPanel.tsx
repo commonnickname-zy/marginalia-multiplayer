@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LIMITS, exportFilename, type MemberOverview } from '../../shared/api';
+import { AuthorName } from './AuthorName';
 import { ApiError, type ApiClient } from '../api/client';
 import { downloadJson } from '../library/download';
 import { Button } from './Button';
@@ -144,7 +145,15 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
           {members.map((member) => (
             <li key={member.id} className="members__row">
               <span>
-                <strong>{member.pseudonym}</strong>{' '}
+                <strong>
+                  <AuthorName
+                    author={{
+                      authorKey: member.id,
+                      pseudonym: member.pseudonym,
+                      color: member.color ?? null,
+                    }}
+                  />
+                </strong>{' '}
                 <span className="muted">
                   {member.role === 'owner' ? 'owner' : 'member'}
                   {member.revokedAt ? ', revoked' : ''}

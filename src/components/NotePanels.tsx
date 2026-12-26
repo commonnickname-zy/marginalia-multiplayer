@@ -1,12 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import {
-  authorColor,
-  leadComment,
-  type NoteThread,
-  type ThreadComment,
-} from '../annotations/threads';
+import { useAuthorStyle } from '../annotations/authorColors';
+import { leadComment, type NoteThread, type ThreadComment } from '../annotations/threads';
 import { MAX_NOTE_LENGTH } from '../annotations/useNotes';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
+import { AuthorName } from './AuthorName';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { closeIcon, deleteIcon, editIcon, postIcon, privateIcon, saveIcon } from './icons';
@@ -18,7 +15,7 @@ const messageOf = (cause: unknown, fallback: string) =>
   cause instanceof Error ? cause.message : fallback;
 
 interface PanelHeaderProps {
-  title: string;
+  title: ReactNode;
   onClose: () => void;
 }
 
@@ -171,6 +168,7 @@ function CommentItem({
   onEdit,
   onDelete,
 }: CommentItemProps) {
+  const authorStyle = useAuthorStyle();
   const [mode, setMode] = useState<'view' | 'edit' | 'confirm'>('view');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -188,17 +186,14 @@ function CommentItem({
 
   const meta = (
     <p className="thread__meta">
-      <strong>{comment.pseudonym}</strong> · {formatTime(comment.createdAt)}
+      <strong className="author-name">{comment.pseudonym}</strong> · {formatTime(comment.createdAt)}
       {comment.edited && <span> (edited)</span>}
     </p>
   );
 
   if (comment.deleted) {
     return (
-      <li
-        className="thread__comment thread__comment--deleted"
-        data-author-color={authorColor(comment.authorKey)}
-      >
+      <li className="thread__comment thread__comment--deleted" style={authorStyle(comment)}>
         {meta}
         <p className="thread__body">This comment was deleted.</p>
       </li>
@@ -207,7 +202,7 @@ function CommentItem({
 
   const verb = comment.mine ? 'Delete' : 'Remove';
   return (
-    <li className="thread__comment" data-author-color={authorColor(comment.authorKey)}>
+    <li className="thread__comment" style={authorStyle(comment)}>
       <div className="thread__head">
         {meta}
         {mode === 'view' && (canEdit || canDelete) && (
@@ -302,7 +297,14 @@ export function ThreadPanel({
   const liveCount = thread.comments.filter((comment) => !comment.deleted).length;
   return (
     <>
-      <PanelHeader title={`Note by ${thread.pseudonym}`} onClose={onClose} />
+      <PanelHeader
+        title={
+          <>
+            Note by <AuthorName author={thread} />
+          </>
+        }
+        onClose={onClose}
+      />
       {!shared && <p className="panel__hint">Private: this note is only on this device.</p>}
       <blockquote className="panel__quote">{thread.quote}</blockquote>
       <ol className="thread">
@@ -349,7 +351,7 @@ export function StackPanel({ threads, onChoose, onClose }: StackPanelProps) {
                 className="stack-list__item"
                 onClick={() => onChoose(thread.id)}
               >
-                <strong>{lead?.pseudonym}</strong>{' '}
+                <strong>{lead && <AuthorName author={lead} />}</strong>{' '}
                 <span>{lead?.deleted ? 'Comment deleted' : lead?.body}</span>
               </button>
             </li>

@@ -228,6 +228,10 @@ export const ownerMe: MeResponse = {
 export function fakeApi(me: MeResponse = readerMe) {
   return {
     me: vi.fn<ApiClient['me']>(async () => me),
+    setColor: vi.fn<ApiClient['setColor']>(async (color) => ({
+      ...me,
+      member: { ...me.member, color },
+    })),
     redeemInvitation: vi.fn<ApiClient['redeemInvitation']>(async () => me),
     logout: vi.fn<ApiClient['logout']>(async () => undefined),
     listBooks: vi.fn<ApiClient['listBooks']>(async () => []),

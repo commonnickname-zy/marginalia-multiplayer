@@ -55,3 +55,56 @@
   gap: var(--space-2);
   font-size: 0.875rem;
 }
+
+/* The window opens below this box, so it has to be as tall as the button in it. */
+.header-panel {
+  display: inline-flex;
+}
+
+/* As tall as the icon buttons beside it. */
+.text-button {
+  padding: 0.5rem 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.text-button:hover {
+  text-decoration: underline;
+}
+
+.colors {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.color:has(:checked),
+.color-custom[data-chosen='true'] input {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.color:has(:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.color-custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

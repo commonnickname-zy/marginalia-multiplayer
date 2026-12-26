@@ -32,7 +32,7 @@ A limited request gets 429, `Retry-After` and code `rate_limited`. Counters are 
 
 ## Export
 
-Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status), books (metadata, and which have a cover picture, without the picture itself), threads and comments. No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
+Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status, chosen color), books (metadata, and which have a cover picture, without the picture itself), threads and comments. No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
 
 ## Headers
 

@@ -19,6 +19,7 @@ interface MemberRow {
   id: string;
   pseudonym: string;
   role: Role;
+  color: string | null;
   created_at: string;
   revoked_at: string | null;
 }
@@ -75,7 +76,7 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
   >([
     env.DB.prepare('SELECT id, name, created_at FROM library WHERE id = ?1').bind(libraryId),
     env.DB.prepare(
-      `SELECT id, pseudonym, role, created_at, revoked_at FROM member
+      `SELECT id, pseudonym, role, color, created_at, revoked_at FROM member
         WHERE library_id = ?1 ORDER BY created_at, id`,
     ).bind(libraryId),
     env.DB.prepare(
@@ -153,6 +154,7 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
       id: row.id,
       pseudonym: row.pseudonym,
       role: row.role,
+      ...(row.color ? { color: row.color } : {}),
       createdAt: row.created_at,
       ...(row.revoked_at ? { revokedAt: row.revoked_at } : {}),
     })),

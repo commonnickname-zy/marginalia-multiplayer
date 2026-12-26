@@ -41,6 +41,8 @@ export const isApiError = (cause: unknown, code?: ApiFailureCode): cause is ApiE
 export interface ApiClient {
   /** Rejects with `unauthenticated` when there is no valid session. */
   me(): Promise<MeResponse>;
+  /** Changes the caller's own colour (`#rrggbb`), which everyone in the library sees. */
+  setColor(color: string): Promise<MeResponse>;
   redeemInvitation(token: string, pseudonym: string): Promise<MeResponse>;
   logout(): Promise<void>;
   listBooks(): Promise<BookDto[]>;
@@ -131,6 +133,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     request<T>(options, method, path, body);
   return {
     me: () => call<MeResponse>('GET', '/api/me'),
+    setColor: (color) => call<MeResponse>('PATCH', '/api/me', { color }),
     redeemInvitation: (token, pseudonym) =>
       call<MeResponse>('POST', '/api/invitations/redeem', { token, pseudonym }),
     logout: () => call<void>('POST', '/api/logout'),

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authorColor } from '../src/annotations/threads';
+import { defaultColor } from '../src/annotations/authorColors';
 import { App } from '../src/app/App';
 import type { LocalNote } from '../src/domain/types';
 import type { MeResponse } from '../shared/api';
@@ -66,6 +66,7 @@ describe('shared notes in the reader', () => {
       <App
         api={shared.api}
         me={me}
+        onMeChange={() => undefined}
         onSignedOut={() => undefined}
         createReader={() => reader}
         noteRepository={repository}
@@ -92,7 +93,7 @@ describe('shared notes in the reader', () => {
     const preview = await screen.findByRole('button', { name: /Ada thinks so/ });
     expect(preview).toHaveStyle({ top: '300px' });
     expect(preview).toHaveAttribute('data-source', 'shared');
-    expect(preview).toHaveAttribute('data-author-color', String(authorColor('ada-id')));
+    expect(preview.style.getPropertyValue('--author')).toBe(defaultColor('ada-id'));
     expect(shared.api.listAnnotations).toHaveBeenCalledWith(expect.any(String));
     // The count is on the shelf; here there is nothing to report.
     expect(screen.queryByText(/shared notes? in this book/)).toBeNull();

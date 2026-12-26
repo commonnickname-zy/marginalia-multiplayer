@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import type { Excerpt } from '../reader/textSearch';
 import type { useSearch } from '../search/useSearch';
+import { AuthorName } from './AuthorName';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { closeIcon, findIcon } from './icons';
@@ -137,7 +138,7 @@ export function SearchPanel({ adapter, ready, search, onOpenNote }: SearchPanelP
                       onClick={() => onOpenNote(match.threadId)}
                     >
                       <span className="search-result__source">
-                        {match.pseudonym}
+                        <AuthorName author={match.author} />
                         {match.field === 'quote' && ' · quoted passage'}
                       </span>
                       <Snippet {...match} />

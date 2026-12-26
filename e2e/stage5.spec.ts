@@ -167,7 +167,9 @@ test.describe('shared annotation threads', () => {
     }
     // Each writer has their own colour on every device.
     const colour = (reader: Page, text: string) =>
-      preview(reader, text).getAttribute('data-author-color');
+      preview(reader, text)
+        .locator('.margin-preview__author')
+        .evaluate((name) => getComputedStyle(name).color);
     expect(await colour(page, 'Owner on the first paragraph')).toBe(
       await colour(friend, 'Owner on the first paragraph'),
     );

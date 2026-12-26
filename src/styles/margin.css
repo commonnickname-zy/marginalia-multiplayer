@@ -391,41 +391,9 @@
   cursor: pointer;
 }
 
-/* Shared notes: each writer keeps one colour (always paired with their name, never colour alone). */
-:root {
-  --author-0: #7a3e2b;
-  --author-1: #1b5fb4;
-  --author-2: #2e6b3e;
-  --author-3: #8a3f9a;
-  --author-4: #8f5200;
-  --author-5: #0e6b73;
-  --author-6: #b0305a;
-  --author-7: #4b4f9e;
-}
-
-[data-author-color='0'] {
-  --author: var(--author-0);
-}
-[data-author-color='1'] {
-  --author: var(--author-1);
-}
-[data-author-color='2'] {
-  --author: var(--author-2);
-}
-[data-author-color='3'] {
-  --author: var(--author-3);
-}
-[data-author-color='4'] {
-  --author: var(--author-4);
-}
-[data-author-color='5'] {
-  --author: var(--author-5);
-}
-[data-author-color='6'] {
-  --author: var(--author-6);
-}
-[data-author-color='7'] {
-  --author: var(--author-7);
+/* `--author` is the writer's colour (authorColors.ts), always paired with their name. */
+.author-name {
+  color: var(--author);
 }
 
 .margin-preview {
@@ -443,10 +411,6 @@
 .thread__comment {
   padding-left: var(--space-2);
   border-left: 3px solid var(--author, var(--color-border));
-}
-
-.thread__meta strong {
-  color: var(--author, inherit);
 }
 
 .thread__comment--deleted .thread__body {

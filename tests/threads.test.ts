@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnotationDto, CommentDto } from '../shared/api';
 import {
-  AUTHOR_COLOR_COUNT,
-  authorColor,
   leadComment,
   mergeThreads,
   privateToThreads,
@@ -127,17 +125,5 @@ describe('thread view model', () => {
     );
     expect(leadComment(allGone!)?.id).toBe('r');
     expect(replyCount(allGone!)).toBe(0);
-  });
-
-  it('gives a writer the same colour every time, within the palette', () => {
-    const ids = ['ada', 'ben', 'cy', 'dee', '5f1c1d3a-aaaa-4bbb-8ccc-123456789abc'];
-    for (const id of ids) {
-      const color = authorColor(id);
-      expect(color).toBe(authorColor(id));
-      expect(color).toBeGreaterThanOrEqual(0);
-      expect(color).toBeLessThan(AUTHOR_COLOR_COUNT);
-    }
-    const used = new Set(Array.from({ length: 200 }, (_, i) => authorColor(`member-${i}`)));
-    expect(used.size).toBe(AUTHOR_COLOR_COUNT);
   });
 });

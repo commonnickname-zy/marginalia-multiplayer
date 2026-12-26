@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useAuthorStyle } from '../annotations/authorColors';
 import { inDocumentOrder } from '../annotations/commentOrder';
 import { layoutPreviews } from '../annotations/layout';
 import {
-  authorColor,
   leadComment,
   replyCount,
   type NoteThread,
@@ -70,6 +70,7 @@ export function MarginNotes({
   onEdit,
   onDelete,
 }: MarginNotesProps) {
+  const authorStyle = useAuthorStyle();
   const layerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -233,10 +234,9 @@ export function MarginNotes({
               className="margin-preview"
               data-note-id={thread.id}
               data-source={thread.source}
-              data-author-color={authorColor(lead.authorKey)}
               data-displaced={item.displaced}
               data-emphasised={thread.id === emphasisId}
-              style={style}
+              style={{ ...style, ...authorStyle(lead) }}
               aria-haspopup="dialog"
               aria-expanded={isOpen}
               onClick={(event) =>

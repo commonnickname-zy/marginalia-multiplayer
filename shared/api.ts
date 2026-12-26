@@ -7,6 +7,8 @@ export interface MemberDto {
   id: string;
   pseudonym: string;
   role: Role;
+  /** The colour they chose for their name, `#rrggbb`. Absent until they choose one. */
+  color?: string;
 }
 
 export interface LibraryDto {
@@ -23,6 +25,10 @@ export interface MeResponse {
 export interface RedeemRequest {
   token: string;
   pseudonym: string;
+}
+
+export interface SetColorRequest {
+  color: string;
 }
 
 export interface BookDto {
@@ -141,6 +147,8 @@ export interface CommentDto {
   id: string;
   authorId: string;
   pseudonym: string;
+  /** The writer's chosen colour, as in `MemberDto`. */
+  color?: string;
   /** Plain text only; never render as HTML. Empty when `deleted`. */
   body: string;
   createdAt: string;
@@ -287,6 +295,15 @@ export function parseRedeemRequest(body: unknown): Parsed<RedeemRequest> {
   const pseudonym = parsePseudonym(body['pseudonym']);
   if (!pseudonym.ok) return pseudonym;
   return { ok: true, value: { token, pseudonym: pseudonym.value } };
+}
+
+export function parseSetColorRequest(body: unknown): Parsed<SetColorRequest> {
+  if (!isRecord(body)) return fail('Expected a JSON object.');
+  const { color } = body;
+  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
+    return fail('color must look like #7a3e2b.');
+  }
+  return { ok: true, value: { color: color.toLowerCase() } };
 }
 
 export function parseAddBookRequest(body: unknown): Parsed<AddBookRequest> {

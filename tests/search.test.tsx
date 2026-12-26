@@ -68,9 +68,11 @@ const note = (
     id,
     cfiRange: `epubcfi(/6/${spine}!/4/2,/1:0,/1:5)`,
     quote,
+    authorKey: comments[0]?.[0] ?? '',
     pseudonym: comments[0]?.[0] ?? '',
     comments: comments.map(([pseudonym, body, deleted = false], i) => ({
       id: `${id}-${i}`,
+      authorKey: pseudonym,
       pseudonym,
       body,
       deleted,
@@ -86,7 +88,7 @@ const THREADS = [
 describe('note search', () => {
   it('prefers a comment, lists threads in book order, and skips deleted text', () => {
     expect(searchNotes(THREADS, 'lantern')).toMatchObject([
-      { threadId: 'early', field: 'comment', pseudonym: 'Ada', match: 'LANTERN' },
+      { threadId: 'early', field: 'comment', author: { pseudonym: 'Ada' }, match: 'LANTERN' },
     ]);
     expect(searchNotes(THREADS, 'ada').map((m) => [m.threadId, m.field])).toEqual([
       ['early', 'author'],

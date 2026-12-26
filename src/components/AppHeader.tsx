@@ -10,8 +10,8 @@ export interface AppHeaderProps {
   onFile: (file: File) => void;
   /** Reader controls shown in the header while reading. */
   controls?: ReactNode;
-  /** Who is signed in. `tools` are the buttons that every screen has. */
-  account?: { pseudonym: string; tools?: ReactNode; onSignOut: () => void };
+  /** Who is signed in. `name` opens the choice of colour; `tools` are on every screen. */
+  account?: { name: ReactNode; tools?: ReactNode; onSignOut: () => void };
 }
 
 /** Builds the header; the reader supplies its own controls so the page has one toolbar. */
@@ -68,9 +68,7 @@ export function AppHeader({
         )}
         {account && (
           <span className="account">
-            <span>
-              Signed in as <strong data-testid="account-pseudonym">{account.pseudonym}</strong>
-            </span>
+            <span>Signed in as {account.name}</span>
             {account.tools}
             <IconButton icon={signOutIcon} label="Sign out" onClick={account.onSignOut} />
           </span>

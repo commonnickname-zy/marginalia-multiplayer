@@ -34,15 +34,17 @@ export function Root({ api: injected, ...appProps }: RootProps) {
     forgetMember();
     setAuth({ status: 'anonymous' });
   }, []);
+  const changeMe = useCallback((me: MeResponse) => {
+    rememberMember(me);
+    setAuth({ status: 'ready', me });
+  }, []);
   const [api] = useState<ApiClient>(
     () => injected ?? createApiClient({ onUnauthenticated: signedOut }),
   );
 
   const checkSession = useCallback(async () => {
     try {
-      const me = await api.me();
-      rememberMember(me);
-      setAuth({ status: 'ready', me });
+      changeMe(await api.me());
     } catch (cause) {
       if (isApiError(cause, 'unauthenticated')) return signedOut();
       const known = unavailable(cause) ? recallMember() : null;
@@ -57,7 +59,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
             },
       );
     }
-  }, [api, signedOut]);
+  }, [api, signedOut, changeMe]);
 
   useEffect(() => {
     if (joining) clearLocationFragment();
@@ -72,15 +74,16 @@ export function Root({ api: injected, ...appProps }: RootProps) {
         onJoined={(me) => {
           window.history.replaceState(null, '', '/');
           setJoining(false);
-          rememberMember(me);
-          setAuth({ status: 'ready', me });
+          changeMe(me);
         }}
       />
     );
   }
 
   if (auth.status === 'ready') {
-    return <App {...appProps} api={api} me={auth.me} onSignedOut={signedOut} />;
+    return (
+      <App {...appProps} api={api} me={auth.me} onMeChange={changeMe} onSignedOut={signedOut} />
+    );
   }
 
   if (auth.status === 'loading') {

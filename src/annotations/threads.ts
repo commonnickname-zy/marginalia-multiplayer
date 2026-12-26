@@ -1,12 +1,10 @@
 import type { AnnotationDto, CommentDto } from '../../shared/api';
 import type { LocalNote } from '../domain/types';
+import type { Author } from './authorColors';
 
 /** One note or reply as the margin and the thread panel show it. */
-export interface ThreadComment {
+export interface ThreadComment extends Author {
   id: string;
-  /** Stable id of the writer, used to give each person their own colour. */
-  authorKey: string;
-  pseudonym: string;
   /** Plain text only; empty when `deleted`. */
   body: string;
   createdAt: string;
@@ -19,13 +17,11 @@ export interface ThreadComment {
 }
 
 /** A passage with its discussion, whether it is shared with the group or only on this device. */
-export interface NoteThread {
+export interface NoteThread extends Author {
   id: string;
   source: 'shared' | 'private';
   cfiRange: string;
   quote: string;
-  authorKey: string;
-  pseudonym: string;
   createdAt: string;
   /** `comments[0]` is the root note; it may be deleted while replies remain. */
   comments: ThreadComment[];
@@ -35,6 +31,7 @@ const fromComment = (comment: CommentDto, memberId: string): ThreadComment => ({
   id: comment.id,
   authorKey: comment.authorId,
   pseudonym: comment.pseudonym,
+  color: comment.color ?? null,
   body: comment.body,
   createdAt: comment.createdAt,
   edited: comment.version > 1 && !comment.deleted,
@@ -53,6 +50,7 @@ export function sharedToThreads(annotations: AnnotationDto[], memberId: string):
       quote: annotation.quote,
       authorKey: annotation.authorId,
       pseudonym: comments[0]?.pseudonym ?? '',
+      color: comments[0]?.color ?? null,
       createdAt: annotation.createdAt,
       comments,
     };
@@ -66,6 +64,7 @@ export function privateToThreads(notes: LocalNote[], memberId: string): NoteThre
       id,
       authorKey: memberId,
       pseudonym,
+      color: null, // AuthorColorsProvider knows the member's own
       body,
       createdAt,
       edited: false,
@@ -80,6 +79,7 @@ export function privateToThreads(notes: LocalNote[], memberId: string): NoteThre
       quote: note.quote,
       authorKey: memberId,
       pseudonym: note.pseudonym,
+      color: null,
       createdAt: note.createdAt,
       comments: [
         comment(note.id, note.pseudonym, note.body, note.createdAt),
@@ -108,14 +108,3 @@ export const leadComment = (thread: NoteThread): ThreadComment | undefined =>
 /** Live replies, not counting the comment the preview shows. */
 export const replyCount = (thread: NoteThread): number =>
   Math.max(0, thread.comments.filter((comment) => !comment.deleted).length - 1);
-
-export const AUTHOR_COLOR_COUNT = 8;
-
-/** A stable palette slot for a writer (FNV-1a), so one person keeps one colour on every device. */
-export function authorColor(authorKey: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < authorKey.length; i++) {
-    hash = Math.imul(hash ^ authorKey.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return hash % AUTHOR_COLOR_COUNT;
-}

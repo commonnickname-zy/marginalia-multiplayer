@@ -63,6 +63,7 @@ describe('margin notes', () => {
       <App
         api={fakeApi()}
         me={readerMe}
+        onMeChange={() => undefined}
         onSignedOut={() => undefined}
         createReader={() => reader}
         noteRepository={repository}

@@ -41,7 +41,8 @@ async function openFixture(page: Page) {
 
 test('header buttons are icons that explain themselves on hover', async ({ page }) => {
   const check = async (names: string[]) => {
-    const buttons = page.getByRole('banner').getByRole('button');
+    // The member's name is a button too, and says what it is.
+    const buttons = page.getByRole('banner').locator('.btn--icon');
     await expect(buttons).toHaveCount(names.length);
     for (const name of names) {
       const button = page.getByRole('banner').getByRole('button', { name });
