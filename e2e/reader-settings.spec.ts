@@ -86,9 +86,11 @@ test('a font that arrives late does not move the reader, and settings survive a 
   await page.reload();
   await page.getByRole('list', { name: 'Books' }).getByRole('button').first().click();
   await page.getByRole('button', { name: 'Read', exact: true }).click();
-  await expect(page.locator('.reader-host')).toBeVisible();
-  // Every chapter waits for its font before it is laid out, so opening takes longer here.
-  await expect(page.getByText('Opening book…')).toHaveCount(0, { timeout: 15_000 });
+  // The chapter list shows once the book is ready. Every chapter waits for its font before it is
+  // laid out, so that takes longer here.
+  await expect(
+    page.getByRole('navigation', { name: 'Chapters' }).getByRole('button').first(),
+  ).toBeVisible({ timeout: 15_000 });
   await expect
     .poll(async () => (await firstVisible(page))?.fonts, { timeout: 10_000 })
     .toContain('OpenDyslexic');

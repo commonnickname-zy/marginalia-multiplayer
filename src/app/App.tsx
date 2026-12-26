@@ -3,6 +3,8 @@ import type { MeResponse } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
 import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/noteRepository';
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
+import { HeaderPanel } from '../components/HeaderPanel';
+import { membersIcon } from '../components/icons';
 import { MembersPanel } from '../components/MembersPanel';
 import { Shelf } from '../components/Shelf';
 import type { ShelfBook } from '../domain/types';
@@ -59,7 +61,6 @@ export function App({
   const [openBook, setOpenBook] = useState<ShelfBook | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showMembers, setShowMembers] = useState(false);
   const isOwner = me.member.role === 'owner';
 
   const handleFile = useCallback(
@@ -71,10 +72,7 @@ export function App({
       if (addId !== addCounter.current) return;
       setImporting(false);
       if (result.status === 'failed') setNotice(result.message);
-      else {
-        setShowMembers(false); // the header offers Add EPUB on the Members page too
-        setOpenBook(result.book);
-      }
+      else setOpenBook(result.book);
     },
     [addFromFile],
   );
@@ -110,24 +108,17 @@ export function App({
         pseudonym: me.member.pseudonym,
         ...(isOwner
           ? {
-              onMembers: () => {
-                setOpenBook(null);
-                setShowMembers(true);
-              },
+              members: (
+                <HeaderPanel icon={membersIcon} label="Members" width={448}>
+                  <MembersPanel api={api} selfId={me.member.id} />
+                </HeaderPanel>
+              ),
             }
           : {}),
         onSignOut: () => void signOut(),
       }}
     />
   );
-
-  if (showMembers && isOwner) {
-    return (
-      <SingleColumnShell header={renderHeader()} notice={notice}>
-        <MembersPanel api={api} selfId={me.member.id} onBack={() => setShowMembers(false)} />
-      </SingleColumnShell>
-    );
-  }
 
   if (openBook) {
     return (

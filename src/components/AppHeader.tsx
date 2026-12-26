@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
-import { Button } from './Button';
+import { IconButton } from './IconButton';
+import { addIcon, backIcon, signOutIcon } from './icons';
 
 export interface AppHeaderProps {
   /** The book being read, if any. Importing is only offered on the shelf. */
@@ -9,8 +10,8 @@ export interface AppHeaderProps {
   onFile: (file: File) => void;
   /** Reader controls shown in the header while reading. */
   controls?: ReactNode;
-  /** Who is signed in. `onMembers` is only provided to the owner. */
-  account?: { pseudonym: string; onMembers?: () => void; onSignOut: () => void };
+  /** Who is signed in. `members` is the button for the members window, for the owner only. */
+  account?: { pseudonym: string; members?: ReactNode; onSignOut: () => void };
 }
 
 /** Builds the header; the reader supplies its own controls so the page has one toolbar. */
@@ -29,16 +30,11 @@ export function AppHeader({
     <header className="app-header">
       <div className="app-file app-file--book">
         {onBackToShelf && (
-          <Button variant="quiet" onClick={onBackToShelf}>
-            ← Shelf
-          </Button>
+          <IconButton icon={backIcon} label="Back to shelf" onClick={onBackToShelf} />
         )}
-        <h1 className="app-title">Shared Marginalia</h1>
-        {reading && (
-          <span className="app-file__info" title={reading.title}>
-            {reading.title}
-          </span>
-        )}
+        <h1 className="app-title" title={reading?.title}>
+          {reading?.title ?? 'Shared Marginalia'}
+        </h1>
       </div>
       {controls}
       <div className="app-file">
@@ -56,9 +52,18 @@ export function AppHeader({
                 if (file) onFile(file);
               }}
             />
-            <Button disabled={importing} onClick={() => fileInputRef.current?.click()}>
-              {importing ? 'Reading file…' : 'Add EPUB'}
-            </Button>
+            {importing && (
+              <span role="status" className="muted">
+                Reading file…
+              </span>
+            )}
+            <IconButton
+              icon={addIcon}
+              label="Add EPUB"
+              variant="primary"
+              disabled={importing}
+              onClick={() => fileInputRef.current?.click()}
+            />
           </>
         )}
         {account && (
@@ -66,14 +71,8 @@ export function AppHeader({
             <span>
               Signed in as <strong data-testid="account-pseudonym">{account.pseudonym}</strong>
             </span>
-            {account.onMembers && (
-              <Button variant="quiet" onClick={account.onMembers}>
-                Members
-              </Button>
-            )}
-            <Button variant="quiet" onClick={account.onSignOut}>
-              Sign out
-            </Button>
+            {account.members}
+            <IconButton icon={signOutIcon} label="Sign out" onClick={account.onSignOut} />
           </span>
         )}
       </div>

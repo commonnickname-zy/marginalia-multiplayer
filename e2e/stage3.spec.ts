@@ -31,7 +31,7 @@ const addFile = (page: Page, path: string) =>
   page.getByLabel('EPUB file', { exact: true }).setInputFiles(path);
 const card = (page: Page, title: string) =>
   page.getByRole('list', { name: 'Books' }).getByRole('button', { name: new RegExp(title, 'i') });
-const backToShelf = (page: Page) => page.getByRole('button', { name: /Shelf/ }).click();
+const backToShelf = (page: Page) => page.getByRole('button', { name: 'Back to shelf' }).click();
 
 async function readFromShelf(page: Page, title: string) {
   await card(page, title.replace(/[()]/g, '.')).click();

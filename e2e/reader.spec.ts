@@ -61,7 +61,7 @@ test.describe('local EPUB reader', () => {
     ).toBeVisible();
 
     const books = page.getByRole('list', { name: 'Books' }).getByRole('listitem');
-    await page.getByRole('button', { name: '← Shelf' }).click();
+    await page.getByRole('button', { name: 'Back to shelf' }).click();
     await expect(books).toHaveCount(1);
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
@@ -69,7 +69,7 @@ test.describe('local EPUB reader', () => {
     await page.reload();
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
-    await page.getByRole('button', { name: '← Shelf' }).click();
+    await page.getByRole('button', { name: 'Back to shelf' }).click();
     await expect(books).toHaveCount(1);
   });
 

@@ -136,6 +136,8 @@ export interface ReaderAdapter {
   goToHref(href: string): Promise<void>;
   scrollToCfi(cfi: string): Promise<void>;
   setPreferences(preferences: ReaderPreferences): void;
+  /** Scrolls the text, as the mouse wheel would. For a wheel turned outside the book. */
+  scrollBy(deltaPx: number): void;
 
   /** Emits null when the selection is cleared. */
   onSelection(listener: (selection: ReaderSelection | null) => void): Unsubscribe;

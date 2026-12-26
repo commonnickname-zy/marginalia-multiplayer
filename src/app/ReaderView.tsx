@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import type { NoteRepository } from '../annotations/noteRepository';
 import { publishNotes } from '../annotations/publishNotes';
@@ -22,6 +22,7 @@ import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { useReader } from '../reader/useReader';
+import { useWheelScroll } from '../reader/useWheelScroll';
 import { loadReaderSettings, saveReaderSettings } from './readerSettings';
 
 export interface ReaderViewProps {
@@ -60,6 +61,8 @@ export function ReaderView({
   usePersistedReading(preferencesRepository, book.fileSha256, reader.location, initialCfi);
 
   const { adapter } = reader;
+  const marginRef = useRef<HTMLElement>(null);
+  useWheelScroll(marginRef, adapter);
   const threads = useMemo(
     () =>
       mergeThreads(
@@ -159,7 +162,7 @@ export function ReaderView({
         <div ref={reader.containerRef} className="reader-host" aria-label="Book text" />
       </main>
 
-      <aside className="app-margin" aria-label="Margin notes">
+      <aside ref={marginRef} className="app-margin" aria-label="Margin notes">
         <MarginNotes
           adapter={reader.adapter}
           hostRef={reader.containerRef}

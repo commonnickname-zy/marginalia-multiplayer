@@ -11,13 +11,12 @@ export interface MembersPanelProps {
   api: ApiClient;
   /** The signed-in owner; they cannot be revoked. */
   selfId: string;
-  onBack: () => void;
   /** Saves the export on this device. Replaceable so tests need no browser download. */
   download?: (filename: string, data: unknown) => void;
 }
 
 /** Owner-only: issue one-use invitations, revoke members and download a backup. */
-export function MembersPanel({ api, selfId, onBack, download = downloadJson }: MembersPanelProps) {
+export function MembersPanel({ api, selfId, download = downloadJson }: MembersPanelProps) {
   const [members, setMembers] = useState<MemberOverview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -84,13 +83,7 @@ export function MembersPanel({ api, selfId, onBack, download = downloadJson }: M
   };
 
   return (
-    <section className="members" aria-label="Members">
-      <div className="members__head">
-        <h2 className="gate__title">Members</h2>
-        <Button variant="quiet" onClick={onBack}>
-          Back to shelf
-        </Button>
-      </div>
+    <div className="members">
       {error && (
         <p role="alert" className="alert">
           {error}
@@ -167,6 +160,6 @@ export function MembersPanel({ api, selfId, onBack, download = downloadJson }: M
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }

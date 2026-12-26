@@ -130,7 +130,7 @@ test.describe('shared shelf between members', () => {
     const ownerRequests = watchRequests(page);
     await page.goto('/');
     await importFixture(page);
-    await page.getByRole('button', { name: /Shelf/ }).click();
+    await page.getByRole('button', { name: 'Back to shelf' }).click();
     await expect(page.getByRole('list', { name: 'Books' }).getByText(LANTERN)).toBeVisible();
 
     const { context, page: friend } = await joinAsMember(browser, page.context(), 'Marta');
@@ -165,7 +165,7 @@ test.describe('shared shelf between members', () => {
   test('libraries are isolated from one another', async ({ page, browser, claimOwnerToken }) => {
     await page.goto('/');
     await importFixture(page);
-    await page.getByRole('button', { name: /Shelf/ }).click();
+    await page.getByRole('button', { name: 'Back to shelf' }).click();
     await expect(page.getByRole('list', { name: 'Books' })).toBeVisible();
 
     const other = await browser.newContext({ baseURL: ORIGIN });

@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { CH1_FIRST, importFixture, renderedText } from './helpers';
+import type { Page } from '@playwright/test';
+import { CH1_FIRST, importFixture, renderedText, selectParagraph } from './helpers';
 
 const LONG_TITLE = 'A Very Long Book Title, as Light Novels Have: Volume 11, Canto I, '.repeat(3);
 
@@ -10,10 +11,10 @@ for (const width of [1280, 1440, 1920]) {
     await importFixture(page);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
 
-    const title = page.locator('.app-file__info');
+    const title = page.locator('.app-title');
     await title.evaluate((element, text) => (element.textContent = text), LONG_TITLE);
     const boxes = await page
-      .locator('.app-header button, .app-header h1, .app-file__info, .app-header .account')
+      .locator('.app-header button, .app-header h1, .app-header .account')
       .evaluateAll((elements) =>
         elements.map((element) => {
           const { top, bottom, left, right } = element.getBoundingClientRect();
@@ -30,3 +31,95 @@ for (const width of [1280, 1440, 1920]) {
     expect((await title.boundingBox())!.width).toBeGreaterThan(40);
   });
 }
+
+async function openFixture(page: Page) {
+  await page.goto('/');
+  await importFixture(page);
+  await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+  await expect(page.getByText('Opening book…')).toHaveCount(0);
+}
+
+test('header buttons are icons that explain themselves on hover', async ({ page }) => {
+  const check = async (names: string[]) => {
+    const buttons = page.getByRole('banner').getByRole('button');
+    await expect(buttons).toHaveCount(names.length);
+    for (const name of names) {
+      const button = page.getByRole('banner').getByRole('button', { name });
+      expect(await button.innerText()).toBe('');
+      await expect(button.locator('svg')).toBeVisible();
+      const tooltip = () =>
+        button.evaluate((element) => {
+          const style = getComputedStyle(element, '::after');
+          return `${style.visibility} ${style.content}`;
+        });
+      expect(await tooltip()).toContain('hidden');
+      await button.hover();
+      expect(await tooltip()).toContain(`visible "${name}"`);
+    }
+    // No tooltip makes the page wider than the window.
+    const overflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+  };
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shared Marginalia');
+  await check(['Add EPUB', 'Members', 'Sign out']);
+  await openFixture(page);
+  await expect(page.getByRole('banner')).not.toContainText('Shared Marginalia');
+  await check(['Back to shelf', 'Reader settings', 'Members', 'Sign out']);
+});
+
+test('the members window opens over the book and leaves the place in it alone', async ({
+  page,
+}) => {
+  await openFixture(page);
+  const scrollTop = () => page.locator('.epub-container').evaluate((c) => c.scrollTop);
+  const box = (await page.locator('.reader-host').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 900);
+  await expect.poll(scrollTop).toBeGreaterThan(800);
+
+  await page.getByRole('button', { name: 'Members', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Members' });
+  await panel.getByRole('button', { name: 'Create invitation link' }).click();
+  await expect(panel.getByLabel(/Invitation link/)).toHaveValue(/#invite=/);
+  const place = (await panel.boundingBox())!;
+  expect(place.x + place.width).toBeLessThanOrEqual(1440);
+  expect(place.y + place.height).toBeLessThanOrEqual(900);
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  expect(await scrollTop()).toBeGreaterThan(800);
+});
+
+test('the wheel scrolls the book while the pointer is over the notes', async ({ page }) => {
+  await openFixture(page);
+  await selectParagraph(page, CH1_FIRST);
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await page.getByRole('textbox', { name: 'Your note' }).fill('Beside the text');
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Post to group' }).click();
+  const preview = page.locator('.margin-preview', { hasText: 'Beside the text' });
+  await expect(preview).toBeVisible();
+
+  const scrollTop = () => page.locator('.epub-container').evaluate((c) => c.scrollTop);
+  const start = await scrollTop();
+  // Over a note, then over the empty column.
+  await preview.hover();
+  await page.mouse.wheel(0, 100);
+  await expect.poll(async () => Math.abs((await scrollTop()) - start - 100)).toBeLessThan(2);
+  const margin = (await page.locator('.app-margin').boundingBox())!;
+  await page.mouse.move(margin.x + margin.width / 2, margin.y + margin.height - 40);
+  for (let i = 0; i < 5; i += 1) await page.mouse.wheel(0, 100);
+  await expect.poll(async () => Math.abs((await scrollTop()) - start - 600)).toBeLessThan(4);
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(scrollTop).toBe(0);
+
+  // A note's own window does not scroll the book behind it.
+  await preview.click();
+  const thread = page.getByRole('dialog');
+  await thread.hover();
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(400);
+  expect(await scrollTop()).toBe(0);
+});

@@ -18,6 +18,53 @@
   color: var(--color-accent);
 }
 
+/* The label is a tooltip; assistive technology gets it from aria-label. */
+.btn--icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: var(--space-2);
+}
+
+.btn--icon::after {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + var(--space-1));
+  left: 50%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-ink);
+  color: var(--color-surface);
+  content: attr(data-tooltip) / '';
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translateX(-50%);
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.btn--icon:hover::after,
+.btn--icon:focus-visible::after {
+  visibility: visible;
+}
+
+.btn--icon[aria-expanded='true']::after {
+  visibility: hidden;
+}
+
+/* The outermost buttons keep their tooltip inside the window. */
+.app-file--book .btn--icon::after {
+  left: 0;
+  transform: none;
+}
+
+.account > .btn--icon:last-child::after {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;

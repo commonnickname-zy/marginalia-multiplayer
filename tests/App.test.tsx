@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api/client';
@@ -91,12 +91,30 @@ describe('App', () => {
     expect(screen.getByRole('complementary', { name: 'Margin notes' })).toBeInTheDocument();
   });
 
-  it('opens a book the owner adds from the Members page', async () => {
+  it('shows the members window over an open book, which stays open', async () => {
     const { user } = renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
-    await user.click(screen.getByRole('button', { name: 'Members' }));
     await user.upload(screen.getByLabelText('EPUB file'), epubFile());
-    expect(await screen.findByRole('main', { name: 'Reading surface' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Members' })).not.toBeInTheDocument();
+    await screen.findByRole('main', { name: 'Reading surface' });
+    // The book's title stands in for the app's name.
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent('Shared Marginalia');
+
+    await user.click(screen.getByRole('button', { name: 'Members' }));
+    expect(screen.getByRole('dialog', { name: 'Members' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('main', { name: 'Reading surface' })).toBeInTheDocument();
+    expect(reader.open).toHaveBeenCalledOnce();
+    expect(reader.close).not.toHaveBeenCalled();
+  });
+
+  it('scrolls the book when the wheel turns over the notes column, except to zoom', async () => {
+    await importBook(reader);
+    await screen.findByRole('button', { name: 'Two' }); // the book is ready
+    const margin = screen.getByRole('complementary', { name: 'Margin notes' });
+    fireEvent.wheel(margin, { deltaY: 100 });
+    fireEvent.wheel(margin, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    fireEvent.wheel(margin, { deltaY: 100, ctrlKey: true });
+    expect(reader.scrollBy.mock.calls).toEqual([[100], [60]]);
   });
 
   it('opens the book into the container with one header and no import or hash', async () => {
@@ -222,13 +240,13 @@ describe('App', () => {
       const { user } = renderApp(reader, library, notes);
       await user.upload(screen.getByLabelText('EPUB file'), epubFile());
       await screen.findByRole('navigation', { name: 'Chapters' });
-      await user.click(screen.getByRole('button', { name: /Shelf/ }));
+      await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
       await user.upload(await screen.findByLabelText('EPUB file'), epubFile('other.epub'));
       await waitFor(() => expect(reader.open).toHaveBeenCalledTimes(2));
       expect((reader.open.mock.calls[1]![0] as File).name).toBe('other.epub');
       library.localBooks.books.delete(fakeHash(epubFile('other.epub')));
 
-      await user.click(screen.getByRole('button', { name: /Shelf/ }));
+      await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
       const cards = await screen.findAllByRole('listitem');
       expect(cards).toHaveLength(2);
       expect(cards[0]).toHaveTextContent('book');
@@ -328,7 +346,7 @@ describe('App', () => {
       });
 
       reader.locationListener?.({ cfi: 'epubcfi(/6/6!/4/10:0)', chapterHref: 'two.xhtml' });
-      await user.click(screen.getByRole('button', { name: /Shelf/ }));
+      await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
       await waitFor(() =>
         expect(library.preferences.saved.get(sha)).toMatchObject({
           lastLocationCfi: 'epubcfi(/6/6!/4/10:0)',
@@ -378,9 +396,10 @@ describe('App: signed-in member and the shared shelf', () => {
   it('opens the members panel for the owner', async () => {
     const { user, api } = renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
     await user.click(await screen.findByRole('button', { name: 'Members' }));
-    expect(await screen.findByRole('region', { name: 'Members' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Members' })).toBeInTheDocument();
     expect(api.listMembers).toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Back to shelf' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText(/shelf is empty/)).toBeInTheDocument();
   });
 

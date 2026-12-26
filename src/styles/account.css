@@ -17,12 +17,15 @@
   font: inherit;
 }
 
-.members {
-  max-width: 40rem;
-  margin: 0 auto;
+.members h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 0.875rem;
 }
 
-.members__head,
+.members p {
+  margin: 0 0 var(--space-2);
+}
+
 .members__row {
   display: flex;
   align-items: center;

@@ -42,7 +42,10 @@ body {
 }
 
 .app-title {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 1.125rem;
 }
 
@@ -57,14 +60,6 @@ body {
 /* The book title gives way. Its full length would otherwise push the rest onto a second row. */
 .app-file--book {
   flex: 1 1 20rem;
-}
-
-.app-file__info {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-ink-muted);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
 }
 
 .app-sidebar {

@@ -25,10 +25,9 @@ const members = [
 function setup() {
   const api = fakeApi();
   api.listMembers.mockResolvedValue(members);
-  const onBack = vi.fn();
   const download = vi.fn();
-  render(<MembersPanel api={api} selfId="owner-1" onBack={onBack} download={download} />);
-  return { api, onBack, download, user: userEvent.setup() };
+  render(<MembersPanel api={api} selfId="owner-1" download={download} />);
+  return { api, download, user: userEvent.setup() };
 }
 
 describe('MembersPanel', () => {
@@ -101,11 +100,5 @@ describe('MembersPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 30 seconds');
     expect(download).not.toHaveBeenCalled();
     expect(screen.getByText('Heron')).toBeInTheDocument();
-  });
-
-  it('goes back to the shelf', async () => {
-    const { onBack, user } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Back to shelf' }));
-    expect(onBack).toHaveBeenCalledOnce();
   });
 });

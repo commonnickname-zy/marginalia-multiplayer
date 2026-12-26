@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useState, type RefObject } from 'react';
 import type { ReaderFont, ReaderPreferences } from '../domain/types';
 import {
   DEFAULT_PREFERENCES,
@@ -8,10 +8,8 @@ import {
   TEXT_WIDTH,
 } from '../reader/preferences';
 import { Button } from './Button';
-import { FloatingPanel } from './FloatingPanel';
-
-const PANEL_WIDTH = 360;
-const EDGE = 8;
+import { HeaderPanel } from './HeaderPanel';
+import { settingsIcon } from './icons';
 
 export interface ReaderSettingsProps {
   preferences: ReaderPreferences;
@@ -87,39 +85,30 @@ function Slider({
 }
 
 /** The header button and the window with the settings. Changes apply at once, to every book. */
-export function ReaderSettings({ preferences, onChange, surfaceRef }: ReaderSettingsProps) {
-  const buttonRef = useRef<HTMLSpanElement>(null);
-  const [place, setPlace] = useState<{ top: number; left: number; surface: number } | null>(null);
-  const open = place !== null;
+export function ReaderSettings(props: ReaderSettingsProps) {
+  return (
+    <HeaderPanel icon={settingsIcon} label="Reader settings" width={360}>
+      <SettingsForm {...props} />
+    </HeaderPanel>
+  );
+}
+
+function SettingsForm({ preferences, onChange, surfaceRef }: ReaderSettingsProps) {
   const fontId = useId();
-
-  const measure = useCallback(() => {
-    const button = buttonRef.current!.getBoundingClientRect();
-    setPlace({
-      top: button.bottom + EDGE,
-      left: Math.max(EDGE, Math.min(button.left, window.innerWidth - PANEL_WIDTH - EDGE)),
-      surface: surfaceRef.current?.clientWidth ?? 0,
-    });
-  }, [surfaceRef]);
-
+  const [surface, setSurface] = useState(() => surfaceRef.current?.clientWidth ?? 0);
   // Moving the window to another monitor changes how wide the text can be.
-  useLayoutEffect(() => {
-    if (!open) return;
+  useEffect(() => {
+    const measure = () => setSurface(surfaceRef.current?.clientWidth ?? 0);
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [open, measure]);
-
-  const close = () => {
-    setPlace(null);
-    buttonRef.current?.querySelector('button')?.focus();
-  };
+  }, [surfaceRef]);
   const update = (change: Partial<ReaderPreferences>) => onChange({ ...preferences, ...change });
 
   const { font, fontSizePx, textWidthPx, lineHeight } = preferences;
   const { min, step } = TEXT_WIDTH;
   const widest = Math.max(
     min + step,
-    min + Math.floor(((place?.surface || DEFAULT_PREFERENCES.textWidthPx) - min) / step) * step,
+    min + Math.floor(((surface || DEFAULT_PREFERENCES.textWidthPx) - min) / step) * step,
   );
   const width = Math.min(textWidthPx, widest);
   const isDefault = (Object.keys(DEFAULT_PREFERENCES) as (keyof ReaderPreferences)[]).every(
@@ -127,95 +116,72 @@ export function ReaderSettings({ preferences, onChange, surfaceRef }: ReaderSett
   );
 
   return (
-    <span ref={buttonRef} className="reader-settings">
-      <Button variant="quiet" aria-haspopup="dialog" aria-expanded={open} onClick={measure}>
-        Reader settings
-      </Button>
-      {place && (
-        <FloatingPanel
-          label="Reader settings"
-          top={place.top}
-          left={place.left}
-          width={PANEL_WIDTH}
-          onClose={close}
+    <>
+      <div className="setting setting--font">
+        <label className="setting__label" htmlFor={fontId}>
+          Font
+        </label>
+        <select
+          id={fontId}
+          className="text-input"
+          value={font}
+          onChange={(event) => update({ font: event.currentTarget.value as ReaderFont })}
         >
-          <header className="panel__header">
-            <h2 className="panel__title">Reader settings</h2>
-            <Button variant="quiet" onClick={close}>
-              Close
-            </Button>
-          </header>
-          <div className="setting setting--font">
-            <label className="setting__label" htmlFor={fontId}>
-              Font
-            </label>
-            <select
-              id={fontId}
-              className="text-input"
-              value={font}
-              onChange={(event) => update({ font: event.currentTarget.value as ReaderFont })}
-            >
-              {Object.entries(FONT_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Slider
-            label="Text size"
-            less="Smaller text"
-            more="Larger text"
-            {...FONT_SIZE}
-            value={fontSizePx}
-            text={`${fontSizePx}px`}
-            onChange={(value) => update({ fontSizePx: value })}
-          />
-          <Slider
-            label="Text width"
-            less="Narrower text"
-            more="Wider text"
-            min={min}
-            max={widest}
-            step={step}
-            value={width}
-            text={`${width}px`}
-            onChange={(value) => update({ textWidthPx: value })}
-          />
-          <Slider
-            label="Line spacing"
-            less="Tighter lines"
-            more="Looser lines"
-            min={LINE_HEIGHT.min}
-            max={LINE_HEIGHT.max}
-            step={LINE_HEIGHT.step}
-            value={lineHeight ?? LINE_HEIGHT.initial}
-            text={lineHeight === null ? 'Book’s' : lineHeight.toFixed(1)}
-            disabled={lineHeight === null}
-            onChange={(value) => update({ lineHeight: value })}
-          />
-          <label className="setting__check">
-            <input
-              type="checkbox"
-              checked={lineHeight === null}
-              onChange={(event) =>
-                update({ lineHeight: event.currentTarget.checked ? null : LINE_HEIGHT.initial })
-              }
-            />
-            Keep the book’s own spacing
-          </label>
-          <footer className="panel__header">
-            <span className="muted">Used for all books on this device.</span>
-            <Button
-              variant="quiet"
-              disabled={isDefault}
-              onClick={() => onChange(DEFAULT_PREFERENCES)}
-            >
-              Reset
-            </Button>
-          </footer>
-        </FloatingPanel>
-      )}
-    </span>
+          {Object.entries(FONT_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Slider
+        label="Text size"
+        less="Smaller text"
+        more="Larger text"
+        {...FONT_SIZE}
+        value={fontSizePx}
+        text={`${fontSizePx}px`}
+        onChange={(value) => update({ fontSizePx: value })}
+      />
+      <Slider
+        label="Text width"
+        less="Narrower text"
+        more="Wider text"
+        min={min}
+        max={widest}
+        step={step}
+        value={width}
+        text={`${width}px`}
+        onChange={(value) => update({ textWidthPx: value })}
+      />
+      <Slider
+        label="Line spacing"
+        less="Tighter lines"
+        more="Looser lines"
+        min={LINE_HEIGHT.min}
+        max={LINE_HEIGHT.max}
+        step={LINE_HEIGHT.step}
+        value={lineHeight ?? LINE_HEIGHT.initial}
+        text={lineHeight === null ? 'Book’s' : lineHeight.toFixed(1)}
+        disabled={lineHeight === null}
+        onChange={(value) => update({ lineHeight: value })}
+      />
+      <label className="setting__check">
+        <input
+          type="checkbox"
+          checked={lineHeight === null}
+          onChange={(event) =>
+            update({ lineHeight: event.currentTarget.checked ? null : LINE_HEIGHT.initial })
+          }
+        />
+        Keep the book’s own spacing
+      </label>
+      <footer className="panel__header">
+        <span className="muted">Used for all books on this device.</span>
+        <Button variant="quiet" disabled={isDefault} onClick={() => onChange(DEFAULT_PREFERENCES)}>
+          Reset
+        </Button>
+      </footer>
+    </>
   );
 }

@@ -59,6 +59,7 @@ export class FakeReader implements ReaderAdapter {
   searchText = vi.fn<ReaderAdapter['searchText']>(async () => undefined);
   setSearchHighlight = vi.fn<ReaderAdapter['setSearchHighlight']>();
   setPreferences = vi.fn();
+  scrollBy = vi.fn();
   clearSelection = vi.fn();
   setHighlights = vi.fn<ReaderAdapter['setHighlights']>();
   measureAnchors = vi.fn<ReaderAdapter['measureAnchors']>((requests) =>

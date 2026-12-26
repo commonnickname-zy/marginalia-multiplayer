@@ -164,6 +164,9 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   private session: Session | null = null;
   private location: ReaderLocation | null = null;
   private preferences: ReaderPreferences = DEFAULT_PREFERENCES;
+  /** Distance still to scroll for `scrollBy`, and the frame that will do the next part. */
+  private glideLeft = 0;
+  private glideFrame: number | null = null;
   private maxImageHeightPx = DEFAULT_IMAGE_MAX_HEIGHT_PX;
   private highlights: readonly AnchorRequest[] = [];
   private searchHighlight: string | null = null;
@@ -222,6 +225,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     this.searchHighlight = null;
     if (this.positionTimer !== null) clearTimeout(this.positionTimer);
     this.positionTimer = null;
+    this.stopGlide();
     if (this.layoutFrame !== null) cancelAnimationFrame(this.layoutFrame);
     this.layoutFrame = null;
     const session = this.session;
@@ -523,6 +527,34 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       const token = ++session.holdToken;
       void this.alignToCfi(session, hold, token);
     }
+  }
+
+  scrollBy(deltaPx: number): void {
+    const session = this.session;
+    const container = session && this.managerOf(session)?.container;
+    if (!session || !container) return;
+    session.holdToken += 1; // the reader is scrolling: see yieldToReader
+    this.glideLeft += deltaPx;
+    if (this.glideFrame !== null) return;
+    // Spread over a few frames, as browsers do: a wheel notch is too far for a single step. Moves
+    // are relative, because EPUB.js shifts the position when it adds a chapter above.
+    const glide = () => {
+      const left = this.glideLeft;
+      const step = Math.sign(left) * Math.min(Math.abs(left), Math.max(1, Math.abs(left) / 4));
+      const before = container.scrollTop;
+      container.scrollTop = before + step;
+      this.glideLeft -= step;
+      const stuck = container.scrollTop === before; // at the start or end of the book
+      if (stuck || Math.abs(this.glideLeft) < 0.5) this.stopGlide();
+      else this.glideFrame = requestAnimationFrame(glide);
+    };
+    this.glideFrame = requestAnimationFrame(glide);
+  }
+
+  private stopGlide(): void {
+    if (this.glideFrame !== null) cancelAnimationFrame(this.glideFrame);
+    this.glideFrame = null;
+    this.glideLeft = 0;
   }
 
   clearSelection(): void {
