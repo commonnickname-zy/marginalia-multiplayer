@@ -8,13 +8,15 @@
 
 - color-coded user comments in the overview
 
-- UI changes for comment jumps - move the buttons into the comments columns,
-and make the up/down instead of left/right
+
 
 - unread comments notifications
 
 
 - adjustable section borders
 
-- n/m display on the comment/discussion, remove the "Open" button
 
+- move search widget into the header
+- vertical/horizontal header adjustments
+- move the scrollbar all the way to the right, 
+with just a line separating reader and comments
