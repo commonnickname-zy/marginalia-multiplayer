@@ -40,21 +40,38 @@
   font-weight: 600;
 }
 
-.typography {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  font-size: 0.875rem;
-}
-
-.typography__field {
-  display: flex;
+.setting {
+  display: grid;
+  grid-template-columns: 6rem auto minmax(0, 1fr) auto 3.25rem;
   align-items: center;
   gap: var(--space-2);
 }
 
-.typography__field input[type='range'] {
-  width: 7rem;
+.setting--font {
+  grid-template-columns: 6rem minmax(0, 1fr);
+}
+
+.setting__label {
+  font-weight: 600;
+}
+
+.setting .btn {
+  padding: 0 var(--space-2);
+}
+
+.setting input[type='range'] {
+  width: 100%;
+  min-width: 0;
+}
+
+.setting output {
+  text-align: right;
+}
+
+.setting__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .search {

@@ -8,10 +8,8 @@ import { SingleColumnShell, type HeaderRenderer } from '../components/AppHeader'
 import type { ShelfBook } from '../domain/types';
 import type { LocalBookRepository, PreferencesRepository } from '../library/repositories';
 import type { ImportResult } from '../library/useLibrary';
-import type { ReaderAdapter, ReaderPreferences } from '../reader/ReaderAdapter';
+import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { ReaderView } from './ReaderView';
-
-const DEFAULT_PREFERENCES: ReaderPreferences = { fontSizePx: 18, textWidthPx: 680 };
 
 type Gate =
   | { status: 'loading' }
@@ -21,7 +19,6 @@ type Gate =
       /** The hash the blob was verified against. */
       fileSha256: string;
       blob: Blob;
-      preferences: ReaderPreferences;
       startCfi: string | undefined;
     };
 
@@ -74,9 +71,6 @@ export function OpenBook({
         status: 'ready',
         fileSha256,
         blob: local.epubBlob,
-        preferences: saved
-          ? { fontSizePx: saved.fontSizePx, textWidthPx: saved.textWidthPx }
-          : DEFAULT_PREFERENCES,
         startCfi: saved?.lastLocationCfi,
       };
     })()
@@ -102,7 +96,6 @@ export function OpenBook({
         key={book.id}
         book={book}
         blob={gate.blob}
-        initialPreferences={gate.preferences}
         initialCfi={gate.startCfi}
         createReader={createReader}
         noteRepository={noteRepository}

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), [href], input:not([disabled])';
+const FOCUSABLE =
+  'button:not([disabled]), textarea:not([disabled]), [href], input:not([disabled]), select:not([disabled])';
 
 export interface FloatingPanelProps {
   label: string;

@@ -1,7 +1,6 @@
-import type { LocalPreferences } from '../domain/types';
+import type { ReaderPreferences } from '../domain/types';
 
-/** Reader-facing typography settings; a subset of the device-local preferences. */
-export type ReaderPreferences = Pick<LocalPreferences, 'fontSizePx' | 'textWidthPx'>;
+export type { ReaderPreferences };
 
 export interface ReaderSelection {
   cfiRange: string;

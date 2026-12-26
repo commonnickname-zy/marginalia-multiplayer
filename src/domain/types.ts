@@ -76,8 +76,6 @@ export interface LocalBook {
   author?: string;
 }
 
-export type ReaderTheme = 'light' | 'sepia' | 'dark';
-
 /** A reply inside a local-only thread. `body` is plain text. */
 export interface LocalReply {
   id: string;
@@ -101,11 +99,21 @@ export interface LocalNote {
   replies: LocalReply[];
 }
 
-/** Device-local, per-book settings. Never synchronized. */
+/** Where this device stopped reading a book. Never synchronized. */
 export interface LocalPreferences {
   fileSha256: FileSha256;
   lastLocationCfi?: string;
+}
+
+export type ReaderFont =
+  'book' | 'literata' | 'source-serif' | 'source-sans' | 'atkinson' | 'opendyslexic';
+
+/** How a member likes to read, in every book. Device-local, never synchronized. */
+export interface ReaderPreferences {
+  font: ReaderFont;
   fontSizePx: number;
+  /** The widest the text column gets; a narrower window narrows it further. */
   textWidthPx: number;
-  theme?: ReaderTheme;
+  /** A multiple of the text size, or null to keep the book's own. */
+  lineHeight: number | null;
 }

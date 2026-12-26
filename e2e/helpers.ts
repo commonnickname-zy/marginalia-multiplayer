@@ -154,6 +154,22 @@ export async function openHostileBook(page: Page) {
   return { contacted, markers };
 }
 
+/** Changes settings in the "Reader settings" window, by their label, and closes it again. */
+export async function setReader(page: Page, settings: Record<string, string>) {
+  await page.getByRole('button', { name: 'Reader settings' }).click();
+  const panel = page.getByRole('dialog', { name: 'Reader settings' });
+  for (const [label, value] of Object.entries(settings)) {
+    const field = panel.getByLabel(label, { exact: true });
+    if (label === 'Font') await field.selectOption(value);
+    else {
+      if (label === 'Line spacing') await panel.getByLabel(/own spacing/).uncheck();
+      await field.fill(value);
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+}
+
 /** Real mouse triple-click on the first line of the paragraph that starts with `prefix`. */
 export async function selectParagraph(page: Page, prefix: string) {
   const locate = () =>

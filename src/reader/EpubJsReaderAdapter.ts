@@ -20,6 +20,8 @@ import {
 import { spineStepOf } from './cfiSection';
 import { injectHeadStyle } from './injectHeadStyle';
 import { parseSection, scanSection, textOffsetOfRangeStart } from './sectionScan';
+import { DEFAULT_PREFERENCES } from './preferences';
+import { preferencesCss } from './preferencesCss';
 import { describeRange, snapToText } from './selectionContext';
 import { excerptAt, findOccurrences, indexSection, normalizeQuery } from './textSearch';
 import { flattenToc } from './toc';
@@ -29,33 +31,19 @@ const OPEN_TIMEOUT_MS = 30_000;
 const SELECTION_DEBOUNCE_MS = 100;
 const ALIGN_INTERVAL_MS = 50;
 const ALIGN_MAX_ATTEMPTS = 20;
+/** How long a position is held for a font that is still downloading. */
+const FONT_MAX_ATTEMPTS = 200;
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 const PREFERENCES_STYLE_ID = 'marginalia-preferences';
 const HIGHLIGHT_NAME = 'marginalia-note';
 const SEARCH_HIGHLIGHT_NAME = 'marginalia-search';
 
-const DEFAULT_PREFERENCES: ReaderPreferences = { fontSizePx: 18, textWidthPx: 680 };
 const DEFAULT_IMAGE_MAX_HEIGHT_PX = 700;
 const IMAGE_HEIGHT_MARGIN_PX = 24;
 
-function preferencesCss(
-  { fontSizePx, textWidthPx }: ReaderPreferences,
-  maxImageHeightPx: number,
-): string {
-  // !important: EPUB.js sets inline margin/padding on body during layout.
-  // Books cap images with `max-height: 98%`. Each chapter frame is sized to its content, so that
-  // percentage depends on the frame height, which depends on the image: sizes collapse and jitter.
-  // A pixel cap taken from the reading surface breaks the loop. `:not(#x)` outranks `img.insert`.
-  return `body {
-  font-size: ${fontSizePx}px !important;
-  max-width: ${textWidthPx}px !important;
-  margin: 0 auto !important;
-  padding: 0 1rem !important;
-}
-body img:not(#x) {
-  max-width: 100% !important;
-  max-height: ${maxImageHeightPx}px !important;
-}
+/** The reader's settings and the colours of notes and search hits. */
+const chapterCss = (preferences: ReaderPreferences, maxImageHeightPx: number): string =>
+  `${preferencesCss(preferences, maxImageHeightPx)}
 ::highlight(${HIGHLIGHT_NAME}) {
   background-color: rgba(222, 170, 60, 0.4);
   color: inherit;
@@ -64,7 +52,6 @@ body img:not(#x) {
   background-color: rgba(27, 95, 180, 0.35);
   color: inherit;
 }`;
-}
 
 function toReaderError(cause: unknown): ReaderError {
   if (cause instanceof ReaderError) return cause;
@@ -289,7 +276,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       section.output = injectHeadStyle(
         section.output,
         PREFERENCES_STYLE_ID,
-        preferencesCss(this.preferences, this.maxImageHeightPx),
+        chapterCss(this.preferences, this.maxImageHeightPx),
       );
     });
 
@@ -355,7 +342,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       const token = ++session.holdToken;
       try {
         await this.displayCfi(session, rendition, startCfi);
-        await this.alignToCfi(session, startCfi, { superseded: () => session.holdToken !== token });
+        await this.alignToCfi(session, startCfi, token);
         return;
       } catch {
         // A stored position that no longer resolves must not keep the book from opening.
@@ -471,21 +458,16 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     // A newer jump or typography change takes over, so two never fight over the position.
     const token = ++session.holdToken;
     await this.displayCfi(session, this.requireRendition(), cfi);
-    await this.alignToCfi(session, cfi, { superseded: () => session.holdToken !== token });
+    await this.alignToCfi(session, cfi, token);
   }
 
   /**
    * Like alignToSectionStart, for a position inside a chapter: display(cfi) computes its scroll
    * offset before neighbouring chapters have been laid out, and can end up in the wrong place.
    * Scroll the passage to the top of the reading surface until that holds for a few checks.
-   * With `hold.stopOnScroll`, also stop as soon as the reader scrolls (the surface moved on its
-   * own). `hold.superseded` ends the loop when a newer one takes over.
+   * A newer jump or the reader's own scrolling changes the token, which ends the loop.
    */
-  private async alignToCfi(
-    session: Session,
-    cfi: string,
-    hold?: { superseded: () => boolean; stopOnScroll?: boolean },
-  ): Promise<void> {
+  private async alignToCfi(session: Session, cfi: string, token: number): Promise<void> {
     const manager = (session.rendition as unknown as { manager?: ContinuousManager } | undefined)
       ?.manager;
     const step = spineStepOf(cfi);
@@ -493,20 +475,12 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     if (step === null || !section || !manager?.container || !manager.views) return;
 
     let stableChecks = 0;
-    let lastSet: number | null = null;
-    for (let attempt = 0; attempt < ALIGN_MAX_ATTEMPTS && stableChecks < 3; attempt += 1) {
+    let attempts = ALIGN_MAX_ATTEMPTS;
+    for (let attempt = 0; attempt < attempts && stableChecks < 3; attempt += 1) {
       const view = manager.views.find(section);
       const contents = this.mountedContents().find((c) => spineStepOf(c.cfiBase) === step);
       if (session.cancelled || !view || !contents) return;
-      if (
-        hold &&
-        (hold.superseded() ||
-          (hold.stopOnScroll &&
-            lastSet !== null &&
-            Math.abs(manager.container.scrollTop - lastSet) > 2))
-      ) {
-        return;
-      }
+      if (session.holdToken !== token) return;
       const range = this.rangeFor(contents, cfi);
       if (!range) return;
       // A CFI to a whole element resolves to a collapsed range, which has no geometry of its own.
@@ -523,11 +497,14 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       const target = Math.max(0, Math.min(wanted, limit));
       if (Math.abs(manager.container.scrollTop - target) > 1) {
         manager.container.scrollTop = target;
-        lastSet = manager.container.scrollTop;
         stableChecks = 0;
       } else {
-        lastSet = manager.container.scrollTop;
         stableChecks += 1;
+      }
+      // Measuring starts the download of a font the text needs, and its arrival moves the text.
+      if (contents.document.fonts.status === 'loading') {
+        stableChecks = 0;
+        attempts = FONT_MAX_ATTEMPTS;
       }
       await new Promise((resolve) => setTimeout(resolve, ALIGN_INTERVAL_MS));
     }
@@ -544,10 +521,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     this.scheduleLayout(session);
     if (session && hold) {
       const token = ++session.holdToken;
-      void this.alignToCfi(session, hold, {
-        superseded: () => session.holdToken !== token,
-        stopOnScroll: true,
-      });
+      void this.alignToCfi(session, hold, token);
     }
   }
 
@@ -823,6 +797,8 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     // Reflow inside the chapter (font/width change) can move text without resizing the frame.
     const win = contents.window as unknown as typeof globalThis;
     new win.ResizeObserver(() => this.scheduleLayout(session)).observe(contents.document.body);
+    // So can a font that arrives late.
+    contents.document.fonts.addEventListener('loadingdone', () => this.scheduleLayout(session));
     this.scheduleLayout(session);
   }
 
@@ -981,7 +957,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       style.id = PREFERENCES_STYLE_ID;
       doc.head.appendChild(style);
     }
-    style.textContent = preferencesCss(this.preferences, this.maxImageHeightPx);
+    style.textContent = chapterCss(this.preferences, this.maxImageHeightPx);
   }
 
   private trackSelection(contents: Contents): void {

@@ -38,7 +38,7 @@ export interface LocalBookRepository {
   delete(fileSha256: string): Promise<void>;
 }
 
-/** Per-book reading position and typography; never synchronized. */
+/** Per-book reading position; never synchronized. */
 export interface PreferencesRepository {
   get(fileSha256: string): Promise<LocalPreferences | undefined>;
   put(preferences: LocalPreferences): Promise<void>;

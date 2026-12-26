@@ -10,6 +10,7 @@ import {
   openHostileBook,
   renderedText,
   selectParagraph,
+  setReader,
   watchRequests,
 } from '../helpers';
 
@@ -77,6 +78,22 @@ test.describe('security headers on the built app', () => {
 });
 
 test.describe('the app under its production policy', () => {
+  test('a chosen font loads in the book', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto('/');
+    await importFixture(page);
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+    await setReader(page, { Font: 'literata' });
+    const loaded = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('iframe')].some((frame) =>
+          [...(frame.contentDocument?.fonts ?? [])].some((font) => font.status === 'loaded'),
+        ),
+      );
+    await expect.poll(loaded).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('reading, posting and syncing notes works with no policy violations', async ({
     page,
     browser,

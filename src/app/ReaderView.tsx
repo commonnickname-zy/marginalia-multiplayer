@@ -13,21 +13,21 @@ import type { NoteDestination } from '../components/NotePanels';
 import { SharedNotesPanel } from '../components/SharedNotesPanel';
 import { SelectionPanel } from '../components/SelectionPanel';
 import { TocList } from '../components/TocList';
-import { TypographyControls } from '../components/TypographyControls';
+import { ReaderSettings } from '../components/ReaderSettings';
 import { OverviewStrip } from '../overview/OverviewStrip';
 import { SearchPanel } from '../components/SearchPanel';
 import { useSearch } from '../search/useSearch';
 import type { ShelfBook } from '../domain/types';
 import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
-import type { ReaderAdapter, ReaderPreferences } from '../reader/ReaderAdapter';
+import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { useReader } from '../reader/useReader';
+import { loadReaderSettings, saveReaderSettings } from './readerSettings';
 
 export interface ReaderViewProps {
   book: ShelfBook;
   /** The verified local copy of `book`. */
   blob: Blob;
-  initialPreferences: ReaderPreferences;
   initialCfi: string | undefined;
   createReader: () => ReaderAdapter;
   noteRepository: NoteRepository;
@@ -43,7 +43,6 @@ export interface ReaderViewProps {
 export function ReaderView({
   book,
   blob,
-  initialPreferences,
   initialCfi,
   createReader,
   noteRepository,
@@ -53,20 +52,14 @@ export function ReaderView({
   header,
   notice,
 }: ReaderViewProps) {
-  const [preferences, setPreferences] = useState(initialPreferences);
+  const memberId = me.member.id;
+  const [preferences, setPreferences] = useState(() => loadReaderSettings(memberId));
   const reader = useReader(blob, preferences, createReader, initialCfi);
   const notes = useNotes(book.fileSha256, noteRepository, me.member.pseudonym);
   const shared = useSharedNotes(api, book.id);
-  usePersistedReading(
-    preferencesRepository,
-    book.fileSha256,
-    preferences,
-    reader.location,
-    initialCfi,
-  );
+  usePersistedReading(preferencesRepository, book.fileSha256, reader.location, initialCfi);
 
   const { adapter } = reader;
-  const memberId = me.member.id;
   const threads = useMemo(
     () =>
       mergeThreads(
@@ -100,7 +93,16 @@ export function ReaderView({
 
   return (
     <div className="app-shell">
-      {header(<TypographyControls preferences={preferences} onChange={setPreferences} />)}
+      {header(
+        <ReaderSettings
+          preferences={preferences}
+          onChange={(next) => {
+            setPreferences(next);
+            saveReaderSettings(memberId, next);
+          }}
+          surfaceRef={reader.containerRef}
+        />,
+      )}
 
       <div className="app-sidebar">
         <CommentNav

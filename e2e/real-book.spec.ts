@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { ORIGIN, expect, test } from './fixtures';
-import { epubLeaks, watchRequests } from './helpers';
+import { epubLeaks, setReader, watchRequests } from './helpers';
 
 /**
  * The reading and note flow in a real, long, illustrated book (any .epub in the git-ignored books/
@@ -192,7 +192,7 @@ test.describe('real book', () => {
       });
     const before = await firstParagraph();
     for (const size of ['26', '15', '18']) {
-      await page.getByLabel('Text size').fill(size);
+      await setReader(page, { 'Text size': size });
       await settled(page);
       expect(await firstParagraph(), `at ${size}px`).toBe(before);
     }

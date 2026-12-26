@@ -9,6 +9,7 @@ import {
   importFixture,
   renderedText,
   selectParagraph,
+  setReader,
   watchRequests,
 } from './helpers';
 
@@ -310,13 +311,13 @@ test.describe('passage-aligned local marginalia', () => {
       await check();
 
       // Font size and text width reflow the text; previews follow the passages.
-      await page.getByLabel('Text size').fill('26');
+      await setReader(page, { 'Text size': '26' });
       await expect.poll(async () => (await frames(page))[0]?.fontSize).toBe('26px');
       await check();
-      await page.getByLabel('Text size').fill('15');
+      await setReader(page, { 'Text size': '15' });
       await expect.poll(async () => (await frames(page))[0]?.fontSize).toBe('15px');
       await check();
-      await page.getByLabel('Text width').fill('480');
+      await setReader(page, { 'Text width': '480' });
       await check();
 
       // Resizing the window changes the reading surface and the margin column.

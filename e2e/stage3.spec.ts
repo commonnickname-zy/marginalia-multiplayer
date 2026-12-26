@@ -92,16 +92,21 @@ const deleteLocalCopies = (page: Page) =>
   );
 
 test.describe('virtual shelf and durable local books', () => {
-  test('keeps notes, text size and reading position per book across a reload', async ({ page }) => {
+  test('keeps notes and reading position per book, and text size for all, across a reload', async ({
+    page,
+  }) => {
     const errors = trackErrors(page);
     await page.goto('/');
     await addFile(page, fixturePath);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
     await saveNoteOn(page, P1, 'Lantern note');
+    await page.getByRole('button', { name: 'Reader settings' }).click();
     await page.getByLabel('Text size').focus();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Escape');
     const size = (await frames(page))[0]!.fontSize;
+    expect(size).toBe('20px');
 
     await scrollReader(page, 1500);
     await expect.poll(async () => (await firstVisibleParagraph(page))?.text).not.toContain(P1);
@@ -111,9 +116,9 @@ test.describe('virtual shelf and durable local books', () => {
     await backToShelf(page);
     await addFile(page, nestedTocFixturePath);
     await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
-    // A different book: its own (empty) notes and default typography.
+    // A different book: its own (empty) notes, the same reader settings.
     await expect(page.locator('.margin-preview')).toHaveCount(0);
-    expect((await frames(page))[0]!.fontSize).not.toBe(size);
+    expect((await frames(page))[0]!.fontSize).toBe(size);
     await backToShelf(page);
 
     await page.reload();

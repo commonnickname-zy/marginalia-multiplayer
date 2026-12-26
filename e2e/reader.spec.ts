@@ -10,6 +10,7 @@ import {
   nestedTocFixturePath,
   renderedText,
   selectParagraph,
+  setReader,
   watchRequests,
 } from './helpers';
 
@@ -55,7 +56,9 @@ test.describe('local EPUB reader', () => {
     // The reader offers no import and shows no hash: one header, with the reading controls in it.
     await expect(page.getByRole('button', { name: 'Add EPUB' })).toHaveCount(0);
     await expect(page.getByTestId('file-sha256')).toHaveCount(0);
-    await expect(page.getByRole('banner').getByLabel('Text size')).toBeVisible();
+    await expect(
+      page.getByRole('banner').getByRole('button', { name: 'Reader settings' }),
+    ).toBeVisible();
 
     const books = page.getByRole('list', { name: 'Books' }).getByRole('listitem');
     await page.getByRole('button', { name: '← Shelf' }).click();
@@ -121,12 +124,12 @@ test.describe('local EPUB reader', () => {
     expect(before.fontSize).toBe('18px');
     expect(Math.round(before.bodyWidth)).toBeLessThanOrEqual(680);
 
-    await page.getByLabel('Text size').fill('26');
+    await setReader(page, { 'Text size': '26' });
     await expect.poll(async () => (await first()).fontSize).toBe('26px');
     await expect.poll(async () => (await first()).height).toBeGreaterThan(before.height);
 
     const larger = (await first()).height;
-    await page.getByLabel('Text width').fill('480');
+    await setReader(page, { 'Text width': '480' });
     await expect.poll(async () => Math.round((await first()).bodyWidth)).toBeLessThanOrEqual(480);
     await expect.poll(async () => (await first()).height).toBeGreaterThan(larger);
   });

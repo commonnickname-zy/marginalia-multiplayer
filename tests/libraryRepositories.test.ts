@@ -75,14 +75,14 @@ describe('IndexedDbLocalBookRepository', () => {
 });
 
 describe('IndexedDbPreferencesRepository', () => {
-  it('keeps settings per book', async () => {
+  it('keeps the position per book', async () => {
     const repo = new IndexedDbPreferencesRepository(freshName());
-    await repo.put({ fileSha256: 'h1', fontSizePx: 20, textWidthPx: 600, lastLocationCfi: 'c1' });
-    await repo.put({ fileSha256: 'h2', fontSizePx: 24, textWidthPx: 500 });
-    await repo.put({ fileSha256: 'h1', fontSizePx: 22, textWidthPx: 600, lastLocationCfi: 'c2' });
+    await repo.put({ fileSha256: 'h1', lastLocationCfi: 'c1' });
+    await repo.put({ fileSha256: 'h2', lastLocationCfi: 'other' });
+    await repo.put({ fileSha256: 'h1', lastLocationCfi: 'c2' });
 
-    expect(await repo.get('h1')).toMatchObject({ fontSizePx: 22, lastLocationCfi: 'c2' });
-    expect(await repo.get('h2')).toMatchObject({ fontSizePx: 24 });
+    expect(await repo.get('h1')).toMatchObject({ lastLocationCfi: 'c2' });
+    expect(await repo.get('h2')).toMatchObject({ lastLocationCfi: 'other' });
     expect(await repo.get('h3')).toBeUndefined();
   });
 });

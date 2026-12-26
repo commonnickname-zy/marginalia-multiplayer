@@ -98,7 +98,8 @@ Use stable IDs (UUIDs or equivalent) and ISO-8601 timestamps on the wire. Databa
 - **Annotation:** `id`, `bookId`, `createdBy`, `cfiRange`, `quote`, `prefix?`, `suffix?`, `createdAt`, `deletedAt?`. One annotation anchors a **thread** to a passage.
 - **Comment:** `id`, `annotationId`, `authorId`, `parentId?`, `body`, `createdAt`, `updatedAt`, `deletedAt?`. Root note and replies are comments; for MVP a flat reply list or one reply level is sufficient.
 - **LocalBook:** `fileSha256`, `epubBlob`, `importedAt`, plus local title/author metadata. Keyed independently from the server-side Book ID; local mapping uses its fingerprint.
-- **LocalPreferences:** keyed by book fingerprint: `lastLocationCfi`, font size, text width, theme. Never synchronized in MVP.
+- **LocalPreferences:** keyed by book fingerprint: `lastLocationCfi`. Never synchronized in MVP.
+- **ReaderPreferences:** keyed by member, and the same for every book: font, font size, text width, line height. Kept on the device; never synchronized in MVP.
 
 ### Exact-match book identity
 

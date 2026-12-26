@@ -105,7 +105,9 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Two' })).toBeInTheDocument();
     expect(screen.queryByTestId('file-sha256')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add EPUB' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).getByLabelText('Text size')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Reader settings' }),
+    ).toBeInTheDocument();
     expect(reader.open).toHaveBeenCalledOnce();
     const [blob, container] = reader.open.mock.calls[0]!;
     expect(blob).toBeInstanceOf(Blob);
@@ -309,13 +311,11 @@ describe('App', () => {
       expect(notes.notes).toHaveLength(1);
     });
 
-    it('restores the saved text settings and position, and saves them when leaving', async () => {
+    it('restores the saved position, and saves it when leaving', async () => {
       const library = memoryLibrary();
       const sha = seededBook(library, true);
       library.preferences.saved.set(sha, {
         fileSha256: sha,
-        fontSizePx: 24,
-        textWidthPx: 520,
         lastLocationCfi: 'epubcfi(/6/4!/4/2:0)',
       });
       const { user } = renderApp(reader, library);
@@ -326,14 +326,11 @@ describe('App', () => {
       expect(reader.open).toHaveBeenCalledWith(expect.any(Blob), expect.anything(), {
         startCfi: 'epubcfi(/6/4!/4/2:0)',
       });
-      expect(reader.setPreferences).toHaveBeenCalledWith({ fontSizePx: 24, textWidthPx: 520 });
 
       reader.locationListener?.({ cfi: 'epubcfi(/6/6!/4/10:0)', chapterHref: 'two.xhtml' });
       await user.click(screen.getByRole('button', { name: /Shelf/ }));
       await waitFor(() =>
         expect(library.preferences.saved.get(sha)).toMatchObject({
-          fontSizePx: 24,
-          textWidthPx: 520,
           lastLocationCfi: 'epubcfi(/6/6!/4/10:0)',
         }),
       );
