@@ -11,6 +11,7 @@ import {
   renderedText,
   selectParagraph,
   setReader,
+  setTheme,
   watchRequests,
 } from '../helpers';
 
@@ -91,6 +92,24 @@ test.describe('the app under its production policy', () => {
         ),
       );
     await expect.poll(loaded).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('themes are on the server, with their licences, and colour the page and the book', async ({
+    page,
+    request,
+  }) => {
+    const errors = trackErrors(page);
+    const licences = await request.get('/themes/LICENSES.txt');
+    expect(licences.headers()['content-type']).toContain('text/plain');
+    expect(await licences.text()).toContain('Permission is hereby granted');
+
+    await page.goto('/');
+    await importFixture(page);
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+    await setTheme(page, 'Nord');
+    await page.reload();
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(46, 52, 64)');
     expect(errors).toEqual([]);
   });
 

@@ -6,6 +6,7 @@ import {
   type AnchorRect,
   type AnchorRequest,
   type BookMatch,
+  type ChapterColors,
   type OpenOptions,
   type OutlineSection,
   type ReaderAdapter,
@@ -18,6 +19,7 @@ import {
   type Unsubscribe,
 } from './ReaderAdapter';
 import { spineStepOf } from './cfiSection';
+import { colorsCss } from './colorsCss';
 import { injectHeadStyle } from './injectHeadStyle';
 import { parseSection, scanSection, textOffsetOfRangeStart } from './sectionScan';
 import { DEFAULT_PREFERENCES } from './preferences';
@@ -41,15 +43,20 @@ const SEARCH_HIGHLIGHT_NAME = 'marginalia-search';
 const DEFAULT_IMAGE_MAX_HEIGHT_PX = 700;
 const IMAGE_HEIGHT_MARGIN_PX = 24;
 
-/** The reader's settings and the colours of notes and search hits. */
-const chapterCss = (preferences: ReaderPreferences, maxImageHeightPx: number): string =>
+/** The reader's settings, the theme, and the colours of notes and search hits. */
+const chapterCss = (
+  preferences: ReaderPreferences,
+  maxImageHeightPx: number,
+  colors: ChapterColors | null,
+): string =>
   `${preferencesCss(preferences, maxImageHeightPx)}
+${colors ? colorsCss(colors) : ''}
 ::highlight(${HIGHLIGHT_NAME}) {
-  background-color: rgba(222, 170, 60, 0.4);
+  background-color: ${colors?.note ?? 'rgba(222, 170, 60, 0.4)'};
   color: inherit;
 }
 ::highlight(${SEARCH_HIGHLIGHT_NAME}) {
-  background-color: rgba(27, 95, 180, 0.35);
+  background-color: ${colors?.searchHit ?? 'rgba(27, 95, 180, 0.35)'};
   color: inherit;
 }`;
 
@@ -181,6 +188,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
   /** Distance still to scroll for `scrollBy`, and the frame that will do the next part. */
   private glideLeft = 0;
   private glideFrame: number | null = null;
+  private colors: ChapterColors | null = null;
   private maxImageHeightPx = DEFAULT_IMAGE_MAX_HEIGHT_PX;
   private highlights: readonly AnchorRequest[] = [];
   private searchHighlight: string | null = null;
@@ -294,7 +302,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       section.output = injectHeadStyle(
         section.output,
         PREFERENCES_STYLE_ID,
-        chapterCss(this.preferences, this.maxImageHeightPx),
+        chapterCss(this.preferences, this.maxImageHeightPx, this.colors),
       );
     });
 
@@ -542,6 +550,11 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       const token = ++session.holdToken;
       void this.alignToCfi(session, hold, token);
     }
+  }
+
+  setColors(colors: ChapterColors | null): void {
+    this.colors = colors;
+    this.mountedContents().forEach((c) => this.applyPreferences(c));
   }
 
   scrollBy(deltaPx: number): void {
@@ -1077,7 +1090,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       style.id = PREFERENCES_STYLE_ID;
       doc.head.appendChild(style);
     }
-    style.textContent = chapterCss(this.preferences, this.maxImageHeightPx);
+    style.textContent = chapterCss(this.preferences, this.maxImageHeightPx, this.colors);
   }
 
   private trackSelection(contents: Contents): void {

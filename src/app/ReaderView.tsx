@@ -21,7 +21,7 @@ import { useSearch } from '../search/useSearch';
 import type { ShelfBook } from '../domain/types';
 import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
-import type { ReaderAdapter } from '../reader/ReaderAdapter';
+import type { ChapterColors, ReaderAdapter } from '../reader/ReaderAdapter';
 import { useReader } from '../reader/useReader';
 import { useScrollbarWidth } from '../reader/useScrollbarWidth';
 import { useWheelScroll } from '../reader/useWheelScroll';
@@ -34,6 +34,7 @@ export interface ReaderViewProps {
   blob: Blob;
   initialCfi: string | undefined;
   createReader: () => ReaderAdapter;
+  colors: ChapterColors | null;
   noteRepository: NoteRepository;
   api: SharedNotesApi;
   /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
@@ -49,6 +50,7 @@ export function ReaderView({
   blob,
   initialCfi,
   createReader,
+  colors,
   noteRepository,
   api,
   me,
@@ -59,7 +61,7 @@ export function ReaderView({
   const memberId = me.member.id;
   const [preferences, setPreferences] = useState(() => loadReaderSettings(memberId));
   const [notesWidth, setNotesWidth] = useState(() => loadNotesWidth(memberId));
-  const reader = useReader(blob, preferences, createReader, initialCfi);
+  const reader = useReader(blob, preferences, colors, createReader, initialCfi);
   const notes = useNotes(book.fileSha256, noteRepository, me.member.pseudonym);
   const shared = useSharedNotes(api, book.id);
   usePersistedReading(preferencesRepository, book.fileSha256, reader.location, initialCfi);

@@ -9,6 +9,12 @@ Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this b
 **EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256), a small cover picture per book, members, and the notes and replies people deliberately post to the group (including the quoted passage). The picture is redrawn in the browser from the book's own cover, and is greyed out for members without the book. If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the API is unreachable, also when the app is opened, the member last signed in on this device still gets the shelf as last seen here, and books held here still open. (The app itself must load: there is no service worker, so a reload with no connection at all does not work.)
 Highlights use the CSS Custom Highlight API (Chromium, Safari 17.2+, Firefox 140+). Where it is missing, notes and previews still work but passages are not tinted.
 
+### Themes
+
+**Theme** in the header (on every screen) offers the default look and 53 VS Code themes, light and dark, sorted by name or by the page's color. A choice colours the page, the notes and the book's text at once, and is kept on this device per member. The themes are static files on the server (`public/themes/themes.json`, with every author's licence in `LICENSES.txt`). [docs/THEMES.md](docs/THEMES.md) says where they come from, how to add one, and which others could be added.
+
+With a theme other than the default, a book's own text and background colours give way to the theme's. In dark themes, pictures with a transparent background get a white one.
+
 ### Shared notes
 
 - A new note has two buttons. **Post to group** shares the quoted passage and your text with everyone in the library. **Save privately** keeps it on this device only, as before (private previews are marked "Private").
@@ -56,6 +62,7 @@ npm run test:e2e     # Playwright e2e tests (e2e/); starts Vite and a throwaway 
                      # builds dist/ and serves it via wrangler dev for the `production` project
 npx playwright test --project=production   # only the built-app (headers/CSP) tests
 npm run fixtures:build  # regenerate the synthetic EPUBs in e2e/fixtures/
+npm run themes:build    # rebuild public/themes/ from the pinned sources (downloads them)
 ```
 
 ## Running locally (no Cloudflare account needed)
@@ -95,9 +102,10 @@ Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangl
 - `src/reader`: the `ReaderAdapter` interface (selection, highlights, anchor measurement, layout events), its EPUB.js implementation (scripted content disabled), the `useReader` hook, and selection/TOC/CFI helpers.
 - `src/annotations`: local note repository (IndexedDB), `useNotes` (private), `useSharedNotes` (the group's threads, read-only when offline), `publishNotes`, `threads` (the view model that merges both), `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
 - `src/overview`: the strip that stands for the whole book. `src/search`: search of the local copy and the loaded notes.
+- `src/theme`: turns a VS Code theme into this app's colours, applies it and remembers the choice.
 - `src/storage`: IndexedDB schema and migrations (v2: `notes`, `shelf`, `books`, `preferences`).
 - `tests/`: Vitest tests (`tests/worker` runs the Worker against a real in-memory D1 via Miniflare). `e2e/`: Playwright tests and fixtures; `e2e/backend.mjs` seeds a throwaway D1 so each test gets its own library.
-- `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `dev-api.mjs`, `bootstrap-owner.mjs`.
+- `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `build-themes.mjs` (the bundled themes), `dev-api.mjs`, `bootstrap-owner.mjs`.
 
 ## Test fixtures
 

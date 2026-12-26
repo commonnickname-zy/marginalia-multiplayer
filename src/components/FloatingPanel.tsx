@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+// Of a group of radio buttons, Tab only stops at the chosen one.
 const FOCUSABLE =
-  'button:not([disabled]), textarea:not([disabled]), [href], input:not([disabled]), select:not([disabled])';
+  'button:not([disabled]), textarea:not([disabled]), [href], input:not([disabled], [type="radio"]), input[type="radio"]:checked, select:not([disabled])';
 
 export interface FloatingPanelProps {
   label: string;

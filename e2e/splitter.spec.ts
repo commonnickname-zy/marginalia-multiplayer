@@ -18,10 +18,10 @@ const layout = (page: Page) =>
       notes: { left: box('.app-margin').left, width: box('.app-margin').width },
       host: { left: box('.reader-host').left, width: box('.reader-host').width },
       frames: frames.map((frame) => frame.getBoundingClientRect().width),
-      // A chapter frame that is shorter than its text would cut it off.
+      // A chapter frame that is shorter than its text would cut it off. (No body: still loading.)
       cutOff: frames.some(
         (frame) =>
-          (frame.contentDocument?.body.getBoundingClientRect().height ?? 0) >
+          (frame.contentDocument?.body?.getBoundingClientRect().height ?? 0) >
           frame.getBoundingClientRect().height + 1,
       ),
       markTop: marks[0] ?? null,

@@ -170,6 +170,17 @@ export async function setReader(page: Page, settings: Record<string, string>) {
   await expect(panel).toHaveCount(0);
 }
 
+/** Chooses a theme in the "Theme" window and closes it again. */
+export async function setTheme(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Theme', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Theme' });
+  // Its label is what the pointer meets: the radio button itself is hidden from sight.
+  await panel.getByText(name, { exact: true }).click();
+  await expect(panel.getByRole('radio', { name, exact: true })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+}
+
 /** Writes a private note on the selected passage and returns what was stored for it. */
 export async function saveSelection(page: Page, body: string) {
   await page.getByRole('button', { name: 'Add note' }).click();

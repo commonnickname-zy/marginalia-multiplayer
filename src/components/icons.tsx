@@ -25,6 +25,12 @@ export const settingsIcon = icon(
     <circle cx="10" cy="17" r="2" />
   </>,
 );
+export const themeIcon = icon(
+  <>
+    <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.6 0 2.2-1 1.8-2.2-.5-1.6.4-2.8 2-2.8h2a2.7 2.7 0 0 0 2.7-2.7c0-5.2-3.8-9.3-8.5-9.3z" />
+    <path d="M7.8 12.5h.01M9.8 8h.01M14.6 8h.01" />
+  </>,
+);
 export const membersIcon = icon(
   <>
     <circle cx="9" cy="8" r="3.5" />

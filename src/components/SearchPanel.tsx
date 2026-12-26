@@ -4,7 +4,7 @@ import type { Excerpt } from '../reader/textSearch';
 import type { useSearch } from '../search/useSearch';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
-import { findIcon } from './icons';
+import { closeIcon, findIcon } from './icons';
 
 export interface SearchPanelProps {
   adapter: ReaderAdapter | null;
@@ -98,9 +98,17 @@ export function SearchPanel({ adapter, ready, search, onOpenNote }: SearchPanelP
 
       {query !== null && (
         <section aria-label="Search results" className="search__results">
-          <p role="status" className="search__status">
-            {statusLine(search)}
-          </p>
+          <div className="panel__header">
+            <p role="status" className="search__status">
+              {statusLine(search)}
+            </p>
+            <IconButton
+              icon={closeIcon}
+              label="Close search"
+              data-tooltip="Close"
+              onClick={close}
+            />
+          </div>
           {book.truncated && (
             <p className="search__status">
               Only the first {book.matches.length} matches in the book are listed.
@@ -109,16 +117,13 @@ export function SearchPanel({ adapter, ready, search, onOpenNote }: SearchPanelP
           {book.unreadable > 0 && (
             <p className="search__status">Sections that could not be read: {book.unreadable}.</p>
           )}
-          <div className="search__actions">
-            {book.status === 'searching' && (
+          {book.status === 'searching' && (
+            <div className="search__actions">
               <Button variant="quiet" onClick={search.stop}>
                 Stop
               </Button>
-            )}
-            <Button variant="quiet" onClick={close}>
-              Close search
-            </Button>
-          </div>
+            </div>
+          )}
 
           {noteMatches.length > 0 && (
             <>

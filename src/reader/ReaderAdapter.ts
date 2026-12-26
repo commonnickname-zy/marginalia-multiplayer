@@ -15,6 +15,16 @@ export interface ReaderLocation {
   chapterHref?: string;
 }
 
+/** What a theme does to the text of a book. Any CSS colours. */
+export interface ChapterColors {
+  scheme: 'light' | 'dark';
+  ink: string;
+  link: string;
+  /** Behind passages with notes, and behind the current search result. */
+  note: string;
+  searchHit: string;
+}
+
 export interface TocEntry {
   label: string;
   href: string;
@@ -136,6 +146,8 @@ export interface ReaderAdapter {
   goToHref(href: string): Promise<void>;
   scrollToCfi(cfi: string): Promise<void>;
   setPreferences(preferences: ReaderPreferences): void;
+  /** Null leaves the colours to the book. Never moves the text. */
+  setColors(colors: ChapterColors | null): void;
   /** Scrolls the text, as the mouse wheel would. For a wheel turned outside the book. */
   scrollBy(deltaPx: number): void;
 

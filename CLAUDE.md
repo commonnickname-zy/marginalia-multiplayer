@@ -47,7 +47,7 @@ npm run build
 ## Code map
 
 - `src/reader/EpubJsReaderAdapter.ts` is the only place that may touch EPUB.js internals or chapter iframes. Everything else uses the `ReaderAdapter` interface; unit tests use `tests/fakeReader.ts`.
-- `src/annotations` notes, threads, margin layout, note navigation. `src/library` shelf and local copies. `src/overview` the book strip. `src/search` search. `src/app/Root.tsx` the sign-in gate.
+- `src/annotations` notes, threads, margin layout, note navigation. `src/library` shelf and local copies. `src/overview` the book strip. `src/search` search. `src/theme` VS Code themes to app colours; every colour on the page is a property in `tokens.css`. `src/app/Root.tsx` the sign-in gate.
 - `shared/api.ts` wire types, limits and validators, used by both sides. `worker/` the API. `migrations/` D1 SQL (add a new file, never edit an applied one; no `;` in comments).
 
 Strict TypeScript, small modules, plain CSS, parameterized SQL, explicit error states. Comments explain why, not what.

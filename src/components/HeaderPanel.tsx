@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Button } from './Button';
 import { FloatingPanel } from './FloatingPanel';
 import { IconButton } from './IconButton';
+import { closeIcon } from './icons';
 import { scrollbarWidth } from '../reader/useScrollbarWidth';
 
 const EDGE = 8;
@@ -54,9 +54,7 @@ export function HeaderPanel({ icon, label, width, children }: HeaderPanelProps) 
         <FloatingPanel label={label} {...place} width={width} onClose={close}>
           <header className="panel__header">
             <h2 className="panel__title">{label}</h2>
-            <Button variant="quiet" onClick={close}>
-              Close
-            </Button>
+            <IconButton icon={closeIcon} label="Close" onClick={close} />
           </header>
           {children}
         </FloatingPanel>

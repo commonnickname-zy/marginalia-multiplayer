@@ -7,6 +7,7 @@ import { HeaderPanel } from '../components/HeaderPanel';
 import { membersIcon } from '../components/icons';
 import { MembersPanel } from '../components/MembersPanel';
 import { Shelf } from '../components/Shelf';
+import { ThemePicker } from '../components/ThemePicker';
 import type { ShelfBook } from '../domain/types';
 import { ApiShelfRepository } from '../library/apiShelf';
 import {
@@ -19,6 +20,7 @@ import { createThumbnailSharer } from '../library/thumbnails';
 import { EpubJsReaderAdapter } from '../reader/EpubJsReaderAdapter';
 import { readEpubCover, readEpubMetadata } from '../reader/epubMetadata';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
+import { useTheme } from '../theme/useTheme';
 import { OpenBook } from './OpenBook';
 
 const createEpubJsReader = (): ReaderAdapter => new EpubJsReaderAdapter();
@@ -61,6 +63,7 @@ export function App({
   const [openBook, setOpenBook] = useState<ShelfBook | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const { theme, palette, chooseTheme } = useTheme(me.member.id);
   const isOwner = me.member.role === 'owner';
 
   const handleFile = useCallback(
@@ -106,15 +109,16 @@ export function App({
       controls={controls}
       account={{
         pseudonym: me.member.pseudonym,
-        ...(isOwner
-          ? {
-              members: (
-                <HeaderPanel icon={membersIcon} label="Members" width={448}>
-                  <MembersPanel api={api} selfId={me.member.id} />
-                </HeaderPanel>
-              ),
-            }
-          : {}),
+        tools: (
+          <>
+            <ThemePicker current={theme} onChoose={chooseTheme} />
+            {isOwner && (
+              <HeaderPanel icon={membersIcon} label="Members" width={448}>
+                <MembersPanel api={api} selfId={me.member.id} />
+              </HeaderPanel>
+            )}
+          </>
+        ),
         onSignOut: () => void signOut(),
       }}
     />
@@ -131,6 +135,7 @@ export function App({
         api={api}
         me={me}
         createReader={createReader}
+        colors={palette?.chapter ?? null}
         onImportCopy={shelf.importCopy}
         onLocalCopy={shelf.offerThumbnail}
         header={renderHeader}

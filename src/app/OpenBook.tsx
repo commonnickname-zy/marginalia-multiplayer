@@ -8,7 +8,7 @@ import { SingleColumnShell, type HeaderRenderer } from '../components/AppHeader'
 import type { ShelfBook } from '../domain/types';
 import type { LocalBookRepository, PreferencesRepository } from '../library/repositories';
 import type { ImportResult } from '../library/useLibrary';
-import type { ReaderAdapter } from '../reader/ReaderAdapter';
+import type { ChapterColors, ReaderAdapter } from '../reader/ReaderAdapter';
 import { ReaderView } from './ReaderView';
 
 type Gate =
@@ -31,6 +31,8 @@ export interface OpenBookProps {
   /** The signed-in member: stamps new notes and marks which shared comments are theirs. */
   me: MeResponse;
   createReader: () => ReaderAdapter;
+  /** The theme's colours for the text; null for the book's own. */
+  colors: ChapterColors | null;
   onImportCopy: (book: ShelfBook, file: File) => Promise<ImportResult>;
   /** Told about the copy once its hash has been checked. */
   onLocalCopy: (book: ShelfBook, epub: Blob) => Promise<void>;
@@ -50,6 +52,7 @@ export function OpenBook({
   api,
   me,
   createReader,
+  colors,
   onImportCopy,
   onLocalCopy,
   header,
@@ -98,6 +101,7 @@ export function OpenBook({
         blob={gate.blob}
         initialCfi={gate.startCfi}
         createReader={createReader}
+        colors={colors}
         noteRepository={noteRepository}
         api={api}
         me={me}

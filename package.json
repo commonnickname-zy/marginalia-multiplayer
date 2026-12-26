@@ -18,6 +18,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "fixtures:build": "node scripts/build-fixture-epub.mjs",
+    "themes:build": "node scripts/build-themes.mjs",
     "dev:api": "node scripts/dev-api.mjs",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:bootstrap": "node scripts/bootstrap-owner.mjs --local"

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
   ReaderError,
+  type ChapterColors,
   type ReaderAdapter,
   type ReaderLocation,
   type ReaderPreferences,
@@ -28,12 +29,14 @@ export interface UseReader {
 export function useReader(
   blob: Blob | null,
   preferences: ReaderPreferences,
+  colors: ChapterColors | null,
   createReader: () => ReaderAdapter,
   startCfi?: string,
 ): UseReader {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const readerRef = useRef<ReaderAdapter | null>(null);
   const preferencesRef = useRef(preferences);
+  const colorsRef = useRef(colors);
   const startCfiRef = useRef(startCfi);
   const [adapter, setAdapter] = useState<ReaderAdapter | null>(null);
   const [status, setStatus] = useState<ReaderStatus>('idle');
@@ -47,6 +50,12 @@ export function useReader(
     preferencesRef.current = preferences;
     readerRef.current?.setPreferences(preferences);
   }, [preferences]);
+
+  // Before the paint, so that the text changes together with the page around it.
+  useLayoutEffect(() => {
+    colorsRef.current = colors;
+    readerRef.current?.setColors(colors);
+  }, [colors]);
 
   useEffect(() => {
     setToc([]);
@@ -67,6 +76,7 @@ export function useReader(
     const unsubscribe = [reader.onSelection(setSelection), reader.onLocationChange(setLocation)];
     setStatus('loading');
     reader.setPreferences(preferencesRef.current);
+    reader.setColors(colorsRef.current);
 
     reader
       .open(blob, container, startCfiRef.current ? { startCfi: startCfiRef.current } : {})

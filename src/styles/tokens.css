@@ -1,14 +1,25 @@
-:root {
+/* The default theme. Another one overrides these properties on the root (src/theme), all but on the
+   tile that offers the default. */
+:root,
+.theme--default {
   --color-bg: #f6f1e7;
   --color-side: #ece4d4; /* the columns beside the text */
   --color-surface: #fffdf8;
+  --color-raised: #fff; /* a note under the pointer */
   --color-ink: #2b2620;
   --color-ink-muted: #6b6359;
   --color-border: #ddd3c1;
   --color-accent: #7a3e2b;
   --color-accent-ink: #fffdf8;
   --color-focus: #1b5fb4;
+  --color-shadow: rgb(43 38 32 / 0.25);
+  --color-halo: rgb(43 38 32 / 0.45);
+  --color-danger: #601410;
+  --color-danger-border: #b3261e;
+  --color-danger-bg: #fdecea;
+}
 
+:root {
   --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-reading: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 
