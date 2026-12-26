@@ -11,3 +11,5 @@
 
 - "help" section with the controls explanations
 
+- more hover-on animations for clickable things
+- do we really need private drafts?
