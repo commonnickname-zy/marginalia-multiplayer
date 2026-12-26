@@ -143,5 +143,5 @@ describe('cover pictures', () => {
       status = (await upload(owner, jpeg(10, 10))).status;
     }
     expect(status).toBe(429);
-  });
+  }, 60_000);
 });

@@ -4,6 +4,8 @@ import { createApiClient, isApiError, type ApiClient } from '../api/client';
 import { App, type AppProps } from './App';
 import { clearLocationFragment, readInvitationFromLocation } from './invitationLink';
 import { JoinPage } from './JoinPage';
+import { unavailable } from '../library/apiShelf';
+import { forgetMember, recallMember, rememberMember } from './rememberedMember';
 
 type Auth =
   | { status: 'loading' }
@@ -21,23 +23,32 @@ const onJoinRoute = () => window.location.pathname === '/join';
 /**
  * Everything shared sits behind an invitation: the app only renders for a signed-in member. Local
  * reading data (EPUB copies, positions, typography, notes) is never touched by signing in or out.
+ * When the server cannot be reached, the member last signed in here can still read what this device
+ * holds; the first request the server answers settles whether the session is still good.
  */
 export function Root({ api: injected, ...appProps }: RootProps) {
   const [auth, setAuth] = useState<Auth>({ status: 'loading' });
   const [joining, setJoining] = useState(() => onJoinRoute());
   const [inviteToken] = useState(() => (onJoinRoute() ? readInvitationFromLocation() : null));
+  const signedOut = useCallback(() => {
+    forgetMember();
+    setAuth({ status: 'anonymous' });
+  }, []);
   const [api] = useState<ApiClient>(
-    () =>
-      injected ?? createApiClient({ onUnauthenticated: () => setAuth({ status: 'anonymous' }) }),
+    () => injected ?? createApiClient({ onUnauthenticated: signedOut }),
   );
 
   const checkSession = useCallback(async () => {
     try {
-      setAuth({ status: 'ready', me: await api.me() });
+      const me = await api.me();
+      rememberMember(me);
+      setAuth({ status: 'ready', me });
     } catch (cause) {
+      if (isApiError(cause, 'unauthenticated')) return signedOut();
+      const known = unavailable(cause) ? recallMember() : null;
       setAuth(
-        isApiError(cause, 'unauthenticated')
-          ? { status: 'anonymous' }
+        known
+          ? { status: 'ready', me: known }
           : {
               status: 'unreachable',
               message: isApiError(cause)
@@ -46,7 +57,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
             },
       );
     }
-  }, [api]);
+  }, [api, signedOut]);
 
   useEffect(() => {
     if (joining) clearLocationFragment();
@@ -61,6 +72,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
         onJoined={(me) => {
           window.history.replaceState(null, '', '/');
           setJoining(false);
+          rememberMember(me);
           setAuth({ status: 'ready', me });
         }}
       />
@@ -68,14 +80,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
   }
 
   if (auth.status === 'ready') {
-    return (
-      <App
-        {...appProps}
-        api={api}
-        me={auth.me}
-        onSignedOut={() => setAuth({ status: 'anonymous' })}
-      />
-    );
+    return <App {...appProps} api={api} me={auth.me} onSignedOut={signedOut} />;
   }
 
   if (auth.status === 'loading') {

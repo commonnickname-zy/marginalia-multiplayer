@@ -25,6 +25,10 @@ const find = (body: string, query: string) => {
 };
 
 describe('text search', () => {
+  it('skips text that is never shown', () => {
+    expect(find('<p>One lamp</p><nav hidden=""><p>lamp</p></nav>', 'lamp')).toEqual(['lamp']);
+  });
+
   it('finds a phrase across inline markup and line breaks, ignoring case', () => {
     expect(find('<p>The <em>Salt</em>\n   marsh</p>', 'the salt MARSH')).toEqual([
       'The Salt\n   marsh',

@@ -90,7 +90,7 @@ export function indexSection(doc: Document): SectionText {
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const name = (node as Element).localName.toLowerCase();
-    if (name === 'script' || name === 'style') return;
+    if (name === 'script' || name === 'style' || (node as Element).hasAttribute('hidden')) return;
     const block = BLOCKS.has(name);
     if (block) atBreak = true;
     node.childNodes.forEach(walk);

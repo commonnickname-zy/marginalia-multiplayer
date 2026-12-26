@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), [href], input:not([disabled])';
@@ -22,7 +22,8 @@ export function FloatingPanel({ label, top, left, width, onClose, children }: Fl
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  useEffect(() => {
+  // A layout effect: Escape must work from the first moment the panel can be seen.
+  useLayoutEffect(() => {
     const panel = panelRef.current;
     (panel?.querySelector<HTMLElement>('textarea') ?? panel)?.focus();
 

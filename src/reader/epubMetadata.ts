@@ -1,4 +1,5 @@
 import { Book } from 'epubjs';
+import { plainText } from '../../shared/api';
 import { ReaderError } from './ReaderAdapter';
 
 export interface EpubMetadata {
@@ -11,7 +12,7 @@ const MAX_FIELD_LENGTH = 200;
 
 const clean = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined;
-  const text = value.replace(/\s+/g, ' ').trim().slice(0, MAX_FIELD_LENGTH);
+  const text = Array.from(plainText(value)).slice(0, MAX_FIELD_LENGTH).join('');
   return text || undefined;
 };
 

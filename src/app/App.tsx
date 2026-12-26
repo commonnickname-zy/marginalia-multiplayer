@@ -71,7 +71,10 @@ export function App({
       if (addId !== addCounter.current) return;
       setImporting(false);
       if (result.status === 'failed') setNotice(result.message);
-      else setOpenBook(result.book);
+      else {
+        setShowMembers(false); // the header offers Add EPUB on the Members page too
+        setOpenBook(result.book);
+      }
     },
     [addFromFile],
   );

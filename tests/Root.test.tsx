@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api/client';
@@ -30,7 +30,10 @@ function renderRoot(api = fakeApi()) {
 const go = (path: string) => window.history.replaceState(null, '', path);
 
 describe('Root', () => {
-  beforeEach(() => go('/'));
+  beforeEach(() => {
+    go('/');
+    localStorage.clear();
+  });
   afterEach(() => go('/'));
 
   it('shows the app to a member with a valid session', async () => {
@@ -55,6 +58,58 @@ describe('Root', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('account-pseudonym')).toBeInTheDocument();
+  });
+
+  describe('when the server cannot be reached on opening', () => {
+    const unreachable = () => new ApiError(0, 'network', 'Could not reach the server.');
+    /** Signs in once with a working server, then closes the app. */
+    const visitOnce = async () => {
+      const visit = renderRoot();
+      await screen.findByTestId('account-pseudonym');
+      cleanup();
+      return visit;
+    };
+
+    it('still opens for the member last signed in here', async () => {
+      await visitOnce();
+      const api = fakeApi();
+      api.me.mockRejectedValue(unreachable());
+      renderRoot(api);
+      expect(await screen.findByTestId('account-pseudonym')).toHaveTextContent('Reader One');
+    });
+
+    it('asks again rather than guessing when nobody was signed in', async () => {
+      const api = fakeApi();
+      api.me.mockRejectedValue(unreachable());
+      renderRoot(api);
+      expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+
+    it('forgets the member once the server ends the session', async () => {
+      await visitOnce();
+      const refused = fakeApi();
+      refused.me.mockRejectedValue(new ApiError(401, 'unauthenticated', 'Sign in required.'));
+      renderRoot(refused);
+      await screen.findByText(/need an invitation link/);
+      cleanup();
+
+      const api = fakeApi();
+      api.me.mockRejectedValue(unreachable());
+      renderRoot(api);
+      expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+
+    it('forgets the member on signing out', async () => {
+      const { user } = renderRoot();
+      await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+      await screen.findByText(/need an invitation link/);
+      cleanup();
+
+      const api = fakeApi();
+      api.me.mockRejectedValue(unreachable());
+      renderRoot(api);
+      expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
   });
 
   describe('joining', () => {

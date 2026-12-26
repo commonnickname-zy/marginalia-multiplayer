@@ -111,6 +111,48 @@ test.describe('overview strip', () => {
     await page.goto('/');
     await page.getByLabel('EPUB file', { exact: true }).setInputFiles(illustratedFixturePath);
     await expect(page.locator('.overview__viewport')).toBeVisible();
-    await expect.poll(() => page.locator('.overview__image').count()).toBeGreaterThan(0);
+    await expect(page.locator('.overview__image')).toHaveCount(3);
+
+    // Each mark is where its picture is: going there puts that picture on screen.
+    const markAt = (index: number) =>
+      page
+        .locator('.overview__image')
+        .nth(index)
+        .evaluate((mark) => {
+          const strip = mark.parentElement!.getBoundingClientRect();
+          return (mark.getBoundingClientRect().top - strip.top) / strip.height;
+        });
+    /** Marks move while chapters around the reading position are laid out. */
+    const settledMark = async (index: number) => {
+      let last = -1;
+      await expect
+        .poll(
+          async () => {
+            const now = await markAt(index);
+            const still = Math.abs(now - last) < 0.001;
+            last = now;
+            return still;
+          },
+          { intervals: [400] },
+        )
+        .toBe(true);
+      return last;
+    };
+    const picturesOnScreen = () =>
+      page.evaluate(() => {
+        const host = document.querySelector('.reader-host')!.getBoundingClientRect();
+        return [...document.querySelectorAll('iframe')].flatMap((frame) =>
+          [...(frame.contentDocument?.images ?? [])]
+            .filter((img) => {
+              const top = frame.getBoundingClientRect().top + img.getBoundingClientRect().top;
+              return top < host.bottom && top + img.height > host.top;
+            })
+            .map((img) => img.alt),
+        );
+      });
+    for (const i of [2, 0, 1]) {
+      await clickStrip(page, (await settledMark(i)) + 0.005);
+      await expect.poll(picturesOnScreen).toContain(`Picture ${i + 1}`);
+    }
   });
 });

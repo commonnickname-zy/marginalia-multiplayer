@@ -12,6 +12,7 @@ export interface ReaderSelection {
 
 export interface ReaderLocation {
   cfi: string;
+  /** File of the table-of-contents entry this place belongs to, or its own file if none does. */
   chapterHref?: string;
 }
 

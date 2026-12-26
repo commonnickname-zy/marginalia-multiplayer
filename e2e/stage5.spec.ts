@@ -255,6 +255,26 @@ test.describe('connection and publishing', () => {
     await context.close();
   });
 
+  test('a book held here still opens when the server is down from the start', async ({ page }) => {
+    await openBook(page);
+    await savePrivately(page, P1, 'Kept on this device');
+
+    const isApi = (url: URL) => url.pathname.startsWith('/api/');
+    await page.route(isApi, (route) => route.abort('connectionrefused'));
+    await page.reload();
+    await expect(page.getByRole('alert')).toContainText('You are offline');
+    await page.getByRole('list', { name: 'Books' }).getByRole('button').click();
+    await page.getByRole('button', { name: 'Read', exact: true }).click();
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+    await expectAligned(page, P1, 'Kept on this device');
+
+    // Back online with a session that has ended meanwhile, it closes again.
+    await page.unroute(isApi);
+    await page.context().clearCookies();
+    await page.reload();
+    await expect(page.getByText(/need an invitation link/)).toBeVisible();
+  });
+
   test('private notes stay on the device until published, then become shared and local copies go', async ({
     page,
     browser,

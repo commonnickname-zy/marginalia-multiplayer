@@ -401,3 +401,89 @@ const covered = zipSync({
 });
 writeFileSync(resolve(fixturesDir, 'synthetic-covered.epub'), covered);
 console.log(`Wrote synthetic-covered.epub (${covered.length} bytes)`);
+
+// Shapes found in commercial EPUBs that the plain fixtures lack: a chapter split over files the
+// table of contents does not name, a rule straight after a paragraph, soft hyphens and zero-width
+// spaces in the text, pages that hold only a picture, and a navigation block hidden with `hidden`.
+const splitSpine = ['part1', 'part1_1', 'plate1', 'plate2', 'plate3', 'part2'];
+const splitPlates = splitSpine.filter((id) => id.startsWith('plate'));
+const splitFiller = (lead) =>
+  Array.from(
+    { length: 14 },
+    (_, k) =>
+      `<p>${lead} ${k + 1}. ${fillerSentences[k % 12]} ${fillerSentences[(k + 5) % 12]}</p>`,
+  ).join('\n');
+const splitOpf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:uuid:8e0b7a52-41d6-4c1f-9f3e-6a2d95c7b041</dc:identifier>
+    <dc:title>The Lan\u00adtern In\u00addex (Split)</dc:title>
+    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="css" href="style.css" media-type="text/css" />
+${splitSpine.map((id) => `    <item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml" />`).join('\n')}
+${splitPlates.map((id) => `    <item id="${id}-img" href="${id}.png" media-type="image/png" />`).join('\n')}
+  </manifest>
+  <spine>
+${splitSpine.map((id) => `    <itemref idref="${id}" />`).join('\n')}
+  </spine>
+</package>
+`;
+const splitPages = {
+  nav: xhtml(
+    'Contents',
+    `<nav epub:type="toc" id="toc">
+<ol>
+<li><a href="part1.xhtml">Part One</a></li>
+<li><a href="plate1.xhtml">Plates</a></li>
+<li><a href="part2.xhtml">Part Two</a></li>
+</ol>
+</nav>`,
+  ),
+  part1: xhtml(
+    'Part One',
+    `<section id="part1"><div class="main">
+<h1>Part One</h1>
+<p>The lan\u00adtern\u200b keeper wrote one line and drew a rule beneath it.</p>
+<hr />
+${splitFiller('Opening line')}
+</div></section>`,
+  ),
+  part1_1: xhtml('Part One', splitFiller('Continued line')),
+  part2: xhtml(
+    'Part Two',
+    `<h1>Part Two</h1>
+${splitFiller('Closing line')}
+<nav hidden="hidden"><p>Landmark zeppelin</p></nav>`,
+  ),
+  ...Object.fromEntries(
+    splitPlates.map((id) => [
+      id,
+      xhtml('Plate', `<section><img class="insert" alt="${id}" src="${id}.png" /></section>`),
+    ]),
+  ),
+};
+const split = zipSync({
+  mimetype: [strToU8('application/epub+zip'), stored],
+  'META-INF/container.xml': [strToU8(containerXml), deflated],
+  'OEBPS/content.opf': [strToU8(splitOpf), deflated],
+  'OEBPS/style.css': [strToU8(illustratedCss), deflated],
+  ...Object.fromEntries(
+    Object.entries(splitPages).map(([id, page]) => [
+      `OEBPS/${id}.xhtml`,
+      [strToU8(page), deflated],
+    ]),
+  ),
+  ...Object.fromEntries(
+    splitPlates.map((id, i) => [
+      `OEBPS/${id}.png`,
+      [solidPng(400, 600, [60 + i * 60, 110, 180 - i * 50]), stored],
+    ]),
+  ),
+});
+writeFileSync(resolve(fixturesDir, 'synthetic-split.epub'), split);
+console.log(`Wrote synthetic-split.epub (${split.length} bytes)`);

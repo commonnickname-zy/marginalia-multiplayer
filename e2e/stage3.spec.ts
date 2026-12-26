@@ -37,6 +37,7 @@ async function readFromShelf(page: Page, title: string) {
   await card(page, title.replace(/[()]/g, '.')).click();
   await page.getByRole('button', { name: 'Read', exact: true }).click();
   await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+  await expect(page.getByText('Opening book…')).toHaveCount(0);
 }
 
 async function saveNoteOn(page: Page, prefix: string, body: string) {
@@ -131,6 +132,29 @@ test.describe('virtual shelf and durable local books', () => {
     await expect(page.locator('.margin-preview', { hasText: 'Lantern note' })).toHaveCount(1);
 
     expect(errors).toEqual([]);
+  });
+
+  test('scrolling while a book reopens is not undone by its saved position', async ({ page }) => {
+    await page.goto('/');
+    await addFile(page, fixturePath);
+    await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
+    await expect(page.getByText('Opening book…')).toHaveCount(0);
+    await scrollReader(page, 1500);
+    await expect.poll(async () => (await firstVisibleParagraph(page))?.text).not.toContain(P1);
+    const saved = (await firstVisibleParagraph(page))!.text;
+    await page.waitForTimeout(800); // persistence is debounced
+    await page.reload();
+
+    await card(page, 'Synthetic Test Book').click();
+    await page.getByRole('button', { name: 'Read', exact: true }).click();
+    // Scroll in the first moment the saved position shows, while it is still being held.
+    const scrollTop = () => document.querySelector('.reader-host .epub-container')?.scrollTop ?? 0;
+    await page.waitForFunction(`(${scrollTop.toString()})() > 300`);
+    await page.mouse.wheel(0, -3000);
+    await expect(page.getByText('Opening book…')).toHaveCount(0);
+    await page.waitForTimeout(500); // longer than the position would be put back
+    // Not scrollTop 0: a chapter may have been added above since, which keeps the text in place.
+    expect((await firstVisibleParagraph(page))!.text).not.toBe(saved);
   });
 
   test('keeps notes when the local copy is gone and accepts only the exact file back', async ({

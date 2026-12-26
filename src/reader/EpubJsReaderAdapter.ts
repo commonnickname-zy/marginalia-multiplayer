@@ -20,7 +20,7 @@ import {
 import { spineStepOf } from './cfiSection';
 import { injectHeadStyle } from './injectHeadStyle';
 import { parseSection, scanSection, textOffsetOfRangeStart } from './sectionScan';
-import { describeRange } from './selectionContext';
+import { describeRange, snapToText } from './selectionContext';
 import { excerptAt, findOccurrences, indexSection, normalizeQuery } from './textSearch';
 import { flattenToc } from './toc';
 import { resolveTocHref } from './tocHref';
@@ -29,6 +29,7 @@ const OPEN_TIMEOUT_MS = 30_000;
 const SELECTION_DEBOUNCE_MS = 100;
 const ALIGN_INTERVAL_MS = 50;
 const ALIGN_MAX_ATTEMPTS = 20;
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 const PREFERENCES_STYLE_ID = 'marginalia-preferences';
 const HIGHLIGHT_NAME = 'marginalia-note';
 const SEARCH_HIGHLIGHT_NAME = 'marginalia-search';
@@ -104,14 +105,17 @@ interface Session {
   checkTimer?: ReturnType<typeof setTimeout> | undefined;
   checking: boolean;
   checkAgain: boolean;
-  /** Identifies the latest typography change, whose position hold supersedes earlier ones. */
+  /** Identifies the latest jump, typography change or scroll by the reader: each ends earlier holds. */
   holdToken: number;
   outline?: Promise<OutlineSection[]>;
+  /** Files the table of contents points at, by position in the book. */
+  chapters: { index: number; href: string }[];
 }
 
 /** The parts of an EPUB.js spine item that this adapter touches. */
 interface SpineSection {
   index: number;
+  href: string;
   url: string;
   cfiBase: string;
   linear?: boolean;
@@ -198,6 +202,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       checking: false,
       checkAgain: false,
       holdToken: 0,
+      chapters: [],
     };
     session.mount.style.cssText = MOUNT_STYLE;
     this.session = session;
@@ -275,6 +280,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     if (manager) this.patchManager(manager);
     this.maxImageHeightPx = this.imageCap(mount);
     this.applyLookahead(session);
+    session.chapters = await this.findChapters(session).catch(() => []);
 
     // Our CSS goes into each chapter before its first layout. Applied afterwards (the content hook),
     // it shrinks images and reflows text in a chapter that is already on screen or above it.
@@ -313,10 +319,13 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       },
     );
 
+    this.yieldToReader(session, mount);
+
     rendition.hooks.content.register((contents: Contents) => {
       this.applyPreferences(contents);
       this.paintHighlights(contents);
       if (session.cancelled) return;
+      this.yieldToReader(session, contents.document);
       this.trackSelection(contents);
       this.trackLayout(session, contents);
       contents.document.addEventListener('keydown', (event) => {
@@ -325,7 +334,10 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     });
     rendition.on('relocated', (located: { start: { cfi: string; href: string } }) => {
       if (session.cancelled) return;
-      this.location = { cfi: located.start.cfi, chapterHref: located.start.href };
+      this.location = {
+        cfi: located.start.cfi,
+        chapterHref: this.chapterOf(session, located.start.href),
+      };
       this.locationListeners.forEach((listener) => listener(this.location!));
       this.scheduleLayout(session);
     });
@@ -340,15 +352,44 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     startCfi: string | undefined,
   ): Promise<void> {
     if (startCfi) {
+      const token = ++session.holdToken;
       try {
-        await rendition.display(startCfi);
-        await this.alignToCfi(session, startCfi);
+        await this.displayCfi(session, rendition, startCfi);
+        await this.alignToCfi(session, startCfi, { superseded: () => session.holdToken !== token });
         return;
       } catch {
         // A stored position that no longer resolves must not keep the book from opening.
       }
     }
     await rendition.display();
+  }
+
+  /** EPUB.js cannot display a CFI to an element (a picture); its chapter is shown instead. */
+  private async displayCfi(session: Session, rendition: Rendition, cfi: string): Promise<void> {
+    try {
+      await rendition.display(cfi);
+    } catch (cause) {
+      const section = session.book.spine.get(cfi);
+      if (!section) throw cause;
+      await rendition.display(section.href);
+    }
+  }
+
+  private async findChapters(session: Session): Promise<Session['chapters']> {
+    return (await this.getToc()).flatMap(({ href }) => {
+      const section = session.book.spine.get(href.split('#')[0]) as SpineSection | null;
+      return section ? [{ index: section.index, href: section.href }] : [];
+    });
+  }
+
+  /** The file that starts the chapter `href` belongs to: a chapter may be split over several. */
+  private chapterOf(session: Session, href: string): string {
+    const at = (session.book.spine.get(href) as SpineSection | null)?.index ?? -1;
+    let chapter: { index: number; href: string } | undefined;
+    for (const candidate of session.chapters) {
+      if (candidate.index <= at && candidate.index > (chapter?.index ?? -1)) chapter = candidate;
+    }
+    return chapter?.href ?? href;
   }
 
   async getToc(): Promise<TocEntry[]> {
@@ -367,8 +408,32 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
 
   async goToHref(href: string): Promise<void> {
     const session = this.requireSession();
+    await this.showHref(session, href, ++session.holdToken);
+  }
+
+  private async showHref(session: Session, href: string, token: number): Promise<void> {
     await this.requireRendition().display(href);
-    if (!href.includes('#')) await this.alignToSectionStart(session, session.book.spine.get(href));
+    if (href.includes('#')) return;
+    await this.alignToSectionStart(session, session.book.spine.get(href), token);
+  }
+
+  /**
+   * Ends any position hold as soon as the reader scrolls. Their input is watched rather than the
+   * scroll position, which EPUB.js also moves when it adds a chapter above.
+   */
+  private yieldToReader(session: Session, target: EventTarget): void {
+    const yieldHold = (event: Event) => {
+      const { key, altKey, ctrlKey, metaKey } = event as KeyboardEvent;
+      if (altKey || ctrlKey || metaKey) return; // a shortcut or a zoom
+      if (event.type === 'keydown' && !SCROLL_KEYS.has(key)) return;
+      session.holdToken += 1;
+    };
+    // A chapter's own clicks do not reach the mount, so a pointer there is on the scroll bar.
+    const types = ['wheel', 'touchmove', 'keydown'];
+    if (target === session.mount) types.push('pointerdown');
+    for (const type of types) {
+      target.addEventListener(type, yieldHold, { capture: true, passive: true });
+    }
   }
 
   /**
@@ -376,7 +441,11 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
    * keep resizing, which can leave the view part-way through the chapter. Re-apply the chapter
    * start as scroll target until its position has been stable for a few checks (bounded).
    */
-  private async alignToSectionStart(session: Session, section: unknown): Promise<void> {
+  private async alignToSectionStart(
+    session: Session,
+    section: unknown,
+    token: number,
+  ): Promise<void> {
     // EPUB.js does not type the manager.
     const manager = (session.rendition as unknown as { manager?: ContinuousManager } | undefined)
       ?.manager;
@@ -385,7 +454,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     let stableChecks = 0;
     for (let attempt = 0; attempt < ALIGN_MAX_ATTEMPTS && stableChecks < 3; attempt += 1) {
       const view = manager.views.find(section);
-      if (session.cancelled || !view) return;
+      if (session.cancelled || !view || session.holdToken !== token) return;
       const target = view.element.offsetTop;
       if (Math.abs(manager.container.scrollTop - target) > 1) {
         manager.container.scrollTop = target;
@@ -401,7 +470,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
     const session = this.requireSession();
     // A newer jump or typography change takes over, so two never fight over the position.
     const token = ++session.holdToken;
-    await this.requireRendition().display(cfi);
+    await this.displayCfi(session, this.requireRendition(), cfi);
     await this.alignToCfi(session, cfi, { superseded: () => session.holdToken !== token });
   }
 
@@ -670,13 +739,33 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       this.managerOf(session)
         ?.views?.all()
         .find((v) => v.section.index === index);
+    const token = ++session.holdToken;
     // A chapter that is already laid out is scrolled to directly; EPUB.js loads what comes into view.
-    if (!find() || find()!.element.offsetHeight <= 1) await this.goToHref(section.href);
-    const view = find();
-    const container = this.managerOf(session)?.container;
-    if (!container || !view || session.cancelled) return;
-    container.scrollTop =
-      view.element.offsetTop + Math.max(0, fraction) * view.element.offsetHeight;
+    if (!find() || find()!.element.offsetHeight <= 1) {
+      await this.showHref(session, section.href, token);
+    }
+
+    // Until the chapters after it are loaded the content can be too short to scroll that far, so
+    // finish the jump as they arrive. A newer jump, or the reader scrolling, ends it.
+    let lastSet: number | null = null;
+    for (let attempt = 0; attempt < ALIGN_MAX_ATTEMPTS; attempt += 1) {
+      const view = find();
+      const container = this.managerOf(session)?.container;
+      if (!container || !view || session.cancelled || session.holdToken !== token) return;
+      if (lastSet !== null && Math.abs(container.scrollTop - lastSet) > 2) return;
+      const target = view.element.offsetTop + Math.max(0, fraction) * view.element.offsetHeight;
+      container.scrollTop = target;
+      lastSet = container.scrollTop;
+      if (target - lastSet <= 1 || this.atEndOfBook(session)) return;
+      await new Promise((resolve) => setTimeout(resolve, ALIGN_INTERVAL_MS));
+    }
+  }
+
+  /** Whether the last chapter has been laid out, so the content will not get any longer. */
+  private atEndOfBook(session: Session): boolean {
+    const last = this.flowSections(session).at(-1)?.index;
+    const views = this.managerOf(session)?.views?.all() ?? [];
+    return views.some((view) => view.section.index === last && view.element.offsetHeight > 1);
   }
 
   /** EPUB.js types getContents() as a single Contents; it returns an array. */
@@ -761,7 +850,7 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
       .sort((a, b) => a.frameTop - b.frameTop);
     for (const { contents, frameTop } of candidates) {
       const blocks = contents.document.querySelectorAll(
-        'p, h1, h2, h3, h4, h5, h6, li, blockquote',
+        'p, h1, h2, h3, h4, h5, h6, li, blockquote, img, svg',
       );
       for (const block of blocks) {
         if (frameTop + block.getBoundingClientRect().bottom <= top + 2) continue;
@@ -773,13 +862,14 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
               node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
           })
           .nextNode();
-        if (!text) continue;
+        const picture = /^(img|svg)$/i.test(block.localName);
+        if (!text && !picture) continue;
         const point = contents.document.createRange();
-        point.setStart(text, 0);
+        if (text) point.setStart(text, 0);
         point.collapse(true);
-        const cfi = contents.cfiFromRange(point);
+        const cfi = text ? contents.cfiFromRange(point) : contents.cfiFromNode(block);
         if (!href || !cfi || cfi === this.location?.cfi) return;
-        this.location = { cfi, chapterHref: href };
+        this.location = { cfi, chapterHref: this.chapterOf(session, href) };
         this.locationListeners.forEach((listener) => listener(this.location!));
         return;
       }
@@ -907,8 +997,9 @@ export class EpubJsReaderAdapter implements ReaderAdapter {
 
   private handleSelectionChange(contents: Contents, doc: Document): void {
     const selection = doc.getSelection();
-    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-    const description = range && !range.collapsed ? describeRange(range) : null;
+    const range =
+      selection && selection.rangeCount > 0 ? snapToText(selection.getRangeAt(0)) : null;
+    const description = range ? describeRange(range) : null;
 
     if (!range || !description || !description.quote) {
       // Ignore clears from a document that is no longer the active selection.

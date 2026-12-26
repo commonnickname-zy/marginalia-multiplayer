@@ -91,6 +91,14 @@ describe('App', () => {
     expect(screen.getByRole('complementary', { name: 'Margin notes' })).toBeInTheDocument();
   });
 
+  it('opens a book the owner adds from the Members page', async () => {
+    const { user } = renderApp(reader, memoryLibrary(), new MemoryNoteRepository(), ownerMe);
+    await user.click(screen.getByRole('button', { name: 'Members' }));
+    await user.upload(screen.getByLabelText('EPUB file'), epubFile());
+    expect(await screen.findByRole('main', { name: 'Reading surface' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Members' })).not.toBeInTheDocument();
+  });
+
   it('opens the book into the container with one header and no import or hash', async () => {
     await importBook(reader);
 

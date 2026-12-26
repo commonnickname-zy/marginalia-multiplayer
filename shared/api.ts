@@ -257,6 +257,13 @@ function cleanText(value: unknown): string | null {
   return /\p{C}/u.test(text) ? null : text;
 }
 
+/**
+ * Text taken from a book in the form the server accepts: one line, without the characters that
+ * `cleanText` refuses. Books are full of them (soft hyphens, zero-width spaces).
+ */
+export const plainText = (text: string): string =>
+  text.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim();
+
 const length = (text: string) => [...text].length;
 
 export function parsePseudonym(value: unknown): Parsed<string> {

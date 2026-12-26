@@ -2,11 +2,11 @@
 
 A private, desktop-first EPUB reading room for a small group of friends. Each reader supplies their own copy of an EPUB, which never leaves their browser; the group shares only margin notes. See [DESIGN.md](DESIGN.md) for the product and architecture specification and the staged roadmap.
 
-**Current status: Stage 6 (hardening and export, local only).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and the group's notes and replies. Stage 6 added per-member and per-address rate limits, strict security headers (`public/_headers`), an owner JSON export (Members, then Download export) and a production-like e2e project. Nothing is deployed yet. See [docs/OPERATIONS.md](docs/OPERATIONS.md).
+**Current status: Stage 6.5 (local only; Stage 7, deployment, is next).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and the group's notes and replies. Stage 6 added per-member and per-address rate limits, strict security headers (`public/_headers`), an owner JSON export (Members, then Download export) and a production-like e2e project. Stages 6.1 to 6.5 added previews that slide with the text, an overview strip of the whole book, previous/next note navigation, on-device search and shared cover pictures. Nothing is deployed yet. See [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this browser's IndexedDB, opened, and its metadata (title, author, hash) is added to the shared shelf. Read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread. Text size/width and your reading position are stored per book in this browser, keyed by the file's SHA-256.
 
-**EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256), a small cover picture per book, members, and the notes and replies people deliberately post to the group (including the quoted passage). The picture is redrawn in the browser from the book's own cover, and is greyed out for members without the book. If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the server is unreachable the shelf is shown as last seen on this device and books you hold still open.
+**EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256), a small cover picture per book, members, and the notes and replies people deliberately post to the group (including the quoted passage). The picture is redrawn in the browser from the book's own cover, and is greyed out for members without the book. If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the API is unreachable, also when the app is opened, the member last signed in on this device still gets the shelf as last seen here, and books held here still open. (The app itself must load: there is no service worker, so a reload with no connection at all does not work.)
 Highlights use the CSS Custom Highlight API (Chromium, Safari 17.2+, Firefox 140+). Where it is missing, notes and previews still work but passages are not tinted.
 
 ### Shared notes
@@ -75,6 +75,7 @@ Open the printed link, choose a pseudonym, and you are the owner. Use **Members*
 
 - The invitation token is 256 bits of randomness carried in the URL fragment (never sent to a server until you press Join, and removed from the address bar immediately). Only its SHA-256 is stored.
 - Joining creates a member and an opaque session id (30 days, revocable). Only the session's hash is stored. The cookie is `HttpOnly`, `SameSite=Strict` and, when deployed over HTTPS, `Secure` with the `__Host-` prefix. Local HTTP development uses a plain `session` cookie instead (`DEV_INSECURE_COOKIES`, passed only by `dev:api`).
+- The browser remembers who was last signed in (pseudonym, role and library name, no credential) so local books open during an outage. Signing out, or the server ending the session, forgets it.
 - Every `/api` route except redeeming an invitation requires a valid session; authorship is derived from the session, never from the request. State-changing requests must come from the app's own origin and carry JSON.
 - Pseudonyms are unique within a library, case-insensitively, and stay reserved after a member is revoked.
 - The Worker serves only `/api/*`; the built app is served from the same origin as static assets.
@@ -93,10 +94,15 @@ Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangl
 - `src/books`: client-side SHA-256 of the EPUB file.
 - `src/reader`: the `ReaderAdapter` interface (selection, highlights, anchor measurement, layout events), its EPUB.js implementation (scripted content disabled), the `useReader` hook, and selection/TOC/CFI helpers.
 - `src/annotations`: local note repository (IndexedDB), `useNotes` (private), `useSharedNotes` (the group's threads, read-only when offline), `publishNotes`, `threads` (the view model that merges both), `useMarginAnchors` (measures anchors against the reading surface), and the deterministic preview layout.
+- `src/overview`: the strip that stands for the whole book. `src/search`: search of the local copy and the loaded notes.
 - `src/storage`: IndexedDB schema and migrations (v2: `notes`, `shelf`, `books`, `preferences`).
 - `tests/`: Vitest tests (`tests/worker` runs the Worker against a real in-memory D1 via Miniflare). `e2e/`: Playwright tests and fixtures; `e2e/backend.mjs` seeds a throwaway D1 so each test gets its own library.
 - `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `dev-api.mjs`, `bootstrap-owner.mjs`.
 
-## Test fixture
+## Test fixtures
 
 `e2e/fixtures/synthetic-lantern.epub` is a small synthetic EPUB 3 with entirely original text, created for testing and safe to redistribute. `synthetic-nested-toc.epub` has the same text, a different title and hash, and a navigation document outside the package directory (a second book, and a TOC-href regression case). Both are generated deterministically by `npm run fixtures:build`.
+
+`synthetic-illustrated.epub`, `synthetic-covered.epub` and `synthetic-hostile.epub` cover full-page pictures, covers and scripted or remote content. `synthetic-split.epub` has shapes found in commercial books: a chapter split over several files, a rule straight after a paragraph, invisible characters, and pages that hold only a picture.
+
+Any `.epub` placed in the git-ignored `books/` folder is also used by `e2e/real-book.spec.ts` (chapter links, notes, reading position, text size) and `e2e/real-book-scroll.spec.ts`; without one they are skipped.

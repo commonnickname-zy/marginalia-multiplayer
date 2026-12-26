@@ -16,6 +16,9 @@ export const illustratedFixturePath = fileURLToPath(
 export const coveredFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-covered.epub', import.meta.url),
 );
+export const splitFixturePath = fileURLToPath(
+  new URL('./fixtures/synthetic-split.epub', import.meta.url),
+);
 export const hostileFixturePath = fileURLToPath(
   new URL('./fixtures/synthetic-hostile.epub', import.meta.url),
 );
@@ -167,6 +170,8 @@ export async function selectParagraph(page: Page, prefix: string) {
       return null;
     }, prefix);
 
+  // This line is above the text, which moves up when it goes.
+  await expect(page.getByText('Opening book…')).toHaveCount(0);
   // Wait until the paragraph is visible and the scroll position has stopped moving.
   const viewport = page.viewportSize()!;
   let point = await locate();

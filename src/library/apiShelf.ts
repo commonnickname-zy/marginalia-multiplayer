@@ -3,7 +3,7 @@ import type { ShelfBook } from '../domain/types';
 import type { NewShelfBook, ShelfCache, ShelfListing, ShelfRepository } from './repositories';
 
 /** Failures that mean "the server is not available", as opposed to "the server said no". */
-const unavailable = (cause: unknown) =>
+export const unavailable = (cause: unknown) =>
   isApiError(cause) && (cause.code === 'network' || cause.status >= 500);
 
 /**

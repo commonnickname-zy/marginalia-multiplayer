@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LIMITS, plainText } from '../../shared/api';
 import { ApiError } from '../api/client';
 import type { NoteRepository } from '../annotations/noteRepository';
 import { sha256Hex } from '../books/hash';
@@ -49,7 +50,10 @@ export interface Library {
   offerThumbnail: (book: ShelfBook, epub: Blob) => Promise<void>;
 }
 
-const fallbackTitle = (file: File) => file.name.replace(/\.epub$/i, '').trim() || 'Untitled book';
+const fallbackTitle = (file: File) =>
+  Array.from(plainText(file.name.replace(/\.epub$/i, '')))
+    .slice(0, LIMITS.titleMax)
+    .join('') || 'Untitled book';
 
 const failureMessage = (cause: unknown, fallback: string) =>
   cause instanceof ReaderError || cause instanceof ApiError ? cause.message : fallback;
