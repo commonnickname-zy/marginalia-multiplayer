@@ -9,9 +9,7 @@
 
 - unread comments notifications
 
-- adjustable section borders
 
 - vertical/horizontal header adjustments
 
-- notes section gets a bit different background, to separate it from the reader; ditto chapter column
-- "download export" icon for the button
+- "help" section with the controls explanations
