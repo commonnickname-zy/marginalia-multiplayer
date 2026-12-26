@@ -13,11 +13,8 @@ and make the up/down instead of left/right
 
 - unread comments notifications
 
-- back to book from members view
-
-- scroll while hover over the comment section should work, too
 
 - adjustable section borders
-- icons for buttons with hover tooltips
-- remove "Shared Marginalia" from the header when reading a book
+
+- n/m display on the comment/discussion, remove the "Open" button
 
