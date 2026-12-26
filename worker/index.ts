@@ -8,7 +8,7 @@ import {
 } from './routes/annotations';
 import { addBook, listBooks } from './routes/books';
 import { exportLibrary } from './routes/export';
-import { createInvitation, listMembers, revokeMember } from './routes/members';
+import { createInvitation, createSignInLink, listMembers, revokeMember } from './routes/members';
 import { getLibrary, getMe, logout, redeemInvitation, setColor } from './routes/session';
 import { addThumbnail, getThumbnail } from './routes/thumbnails';
 
@@ -80,6 +80,11 @@ export const routes: Route[] = [
     method: 'POST',
     pattern: new RegExp(`^/api/members/${UUID}/revoke$`),
     handler: (request, env, clock, [id]) => revokeMember(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/members/${UUID}/sign-in-link$`),
+    handler: (request, env, clock, [id]) => createSignInLink(request, env, clock, id ?? ''),
   },
 ];
 

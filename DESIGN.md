@@ -160,8 +160,9 @@ All responses JSON; consistent `{ error: { code, message } }` shape and meaningf
 
 | Method | Path | Purpose / rule |
 |---|---|---|
-| `POST` | `/api/invitations/redeem` | Public; redeem one-use invitation, choose pseudonym, create session |
+| `POST` | `/api/invitations/redeem` | Public; redeem one-use invitation (choose pseudonym) or sign-in link, create session |
 | `GET` | `/api/me` | Session identity and library membership |
+| `PATCH` | `/api/me` | Member changes their own name color |
 | `POST` | `/api/logout` | Revoke current session, clear cookie |
 | `GET` | `/api/library` | Private shelf name and configuration |
 | `GET` | `/api/books` | Books on shelf, optionally note counts |
@@ -174,6 +175,7 @@ All responses JSON; consistent `{ error: { code, message } }` shape and meaningf
 | `POST` | `/api/invitations` | Owner generates a new one-use invitation |
 | `GET` | `/api/members` | Owner: participant overview |
 | `POST` | `/api/members/:id/revoke` | Owner revokes a member/sessions |
+| `POST` | `/api/members/:id/sign-in-link` | Owner makes a one-use link that signs an existing member back in |
 | `GET` | `/api/library/export` | Owner exports metadata, notes, replies; **no EPUBs** |
 
 No public `GET /api/books`, no EPUB upload endpoint, no anonymous writing endpoint. Use transactional/atomic writes for thread + first comment. Client-generated idempotency keys for new comments are desirable to avoid accidental duplicates after retries. For edits, consider a revision/version field to detect conflicting modifications, but do not overengineer collaboration.

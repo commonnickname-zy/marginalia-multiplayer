@@ -28,6 +28,7 @@
 
 .members__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -42,6 +43,11 @@
 .members__row {
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--color-border);
+}
+
+/* Below the member it is for. */
+.members__row .members__invite {
+  flex-basis: 100%;
 }
 
 .members__actions {

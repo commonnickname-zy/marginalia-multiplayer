@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { IconButton } from './IconButton';
-import { addIcon, backIcon, signOutIcon } from './icons';
+import { addIcon, backIcon } from './icons';
 
 export interface AppHeaderProps {
   /** The book being read, if any. Importing is only offered on the shelf. */
@@ -11,7 +11,7 @@ export interface AppHeaderProps {
   /** Reader controls shown in the header while reading. */
   controls?: ReactNode;
   /** Who is signed in. `name` opens the choice of colour; `tools` are on every screen. */
-  account?: { name: ReactNode; tools?: ReactNode; onSignOut: () => void };
+  account?: { name: ReactNode; tools: ReactNode };
 }
 
 /** Builds the header; the reader supplies its own controls so the page has one toolbar. */
@@ -70,7 +70,6 @@ export function AppHeader({
           <span className="account">
             <span>Signed in as {account.name}</span>
             {account.tools}
-            <IconButton icon={signOutIcon} label="Sign out" onClick={account.onSignOut} />
           </span>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api/client';
@@ -67,6 +67,29 @@ describe('MembersPanel', () => {
     expect(field).toHaveValue(`${window.location.origin}/join#invite=${'T'.repeat(43)}`);
     expect(api.createInvitation).toHaveBeenCalledOnce();
     expect(within(document.body).queryAllByDisplayValue(/invite=/)).toHaveLength(1);
+  });
+
+  it('makes a sign-in link for any active member, the owner too', async () => {
+    const { api, user } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Create sign-in link for Heron' }));
+    const field = await screen.findByLabelText(/Sign-in link for Heron/);
+    expect(field).toHaveValue(`${window.location.origin}/join#signin=${'S'.repeat(43)}`);
+    expect(field.closest('li')).toHaveTextContent('Heron');
+    expect(api.createSignInLink).toHaveBeenCalledExactlyOnceWith('m-1');
+
+    await user.click(screen.getByRole('button', { name: 'Create sign-in link for Hostess' }));
+    expect(await screen.findByLabelText(/Sign-in link for Hostess/)).toBeInTheDocument();
+    expect(api.createSignInLink).toHaveBeenLastCalledWith('owner-1');
+    expect(screen.queryByRole('button', { name: /sign-in link for <b>/ })).toBeNull();
+  });
+
+  it('puts away the sign-in link of a member who is then revoked', async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Create sign-in link for Heron' }));
+    await screen.findByLabelText(/Sign-in link for Heron/);
+    await user.click(screen.getByRole('button', { name: 'Revoke Heron' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm: revoke Heron' }));
+    await waitFor(() => expect(screen.queryByLabelText(/Sign-in link for Heron/)).toBeNull());
   });
 
   it('reports failures without losing the list', async () => {

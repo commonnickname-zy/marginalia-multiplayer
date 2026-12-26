@@ -13,6 +13,13 @@ export const ORIGIN = 'http://localhost:5173';
 /** The Worker serving the built app (see playwright.config.ts, `production` project). */
 export const PRODUCTION_ORIGIN = 'http://127.0.0.1:8787';
 
+/** Opens the Sign out window and confirms it. */
+export async function signOut(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Yes, sign out' }).click();
+  await expect(page.getByText(/private reading room/)).toBeVisible();
+}
+
 /** Redeems an invitation with the context's cookie jar, as the join page does. */
 export const redeem = (
   context: BrowserContext,

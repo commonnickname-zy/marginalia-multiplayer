@@ -111,6 +111,18 @@ describe('API client', () => {
     expect(fetchStub.mock.calls[1]![1]?.body).toBe('{"expiresInDays":3}');
   });
 
+  it('makes and redeems sign-in links without naming a pseudonym', async () => {
+    const { api, fetchStub } = clientWith(() =>
+      reply(201, { invitation: { id: 'i', token: 't', expiresAt: 'x' } }),
+    );
+    await expect(api.createSignInLink('a/b')).resolves.toMatchObject({ token: 't' });
+    await api.redeemSignInLink('t');
+    expect(fetchStub.mock.calls.map(([path, init]) => [path, init?.method, init?.body])).toEqual([
+      ['/api/members/a%2Fb/sign-in-link', 'POST', undefined],
+      ['/api/invitations/redeem', 'POST', '{"token":"t"}'],
+    ]);
+  });
+
   it('reads annotations from the book path and unwraps the list', async () => {
     const { api, fetchStub } = clientWith(() => reply(200, { annotations: [{ id: 'a' }] }));
     await expect(api.listAnnotations('b/1')).resolves.toEqual([{ id: 'a' }]);

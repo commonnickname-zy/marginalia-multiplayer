@@ -46,7 +46,7 @@ If a step fails, record what was wrong and the fix in `docs/OPERATIONS.md`; the 
 ## Things worth knowing
 
 - **Backups.** D1 keeps point-in-time history for a limited period on the free plan. The Members, Download export button gives you a JSON copy of members, books and threads. Restoring from it is manual, so download one occasionally.
-- **Lost owner session.** Run step 6 again to issue a fresh owner invitation. Friends who lose their browser session need a new invitation too, and their old pseudonym stays reserved, so there is no self-service return yet.
+- **Lost owner session.** Run step 6 again with `--member "Your pseudonym"` added; it prints a link that signs you back in. For friends who lose their browser session, make a sign-in link in Members (the key beside their name).
 - **Rate limits** (writes, failed invitations, exports) key on Cloudflare's `CF-Connecting-IP`, which only exists on the real edge. This is checked for the first time in the live test.
 - **Privacy notice.** Tell friends what is stored (the list above) and that shared quotations are readable by everyone in the library. The "Data held on the server" section of `docs/OPERATIONS.md` lists it.
 - **Updating later.** After changes: `npm run build`, then `npx wrangler deploy`. If there are new files in `migrations/`, run step 3 first.

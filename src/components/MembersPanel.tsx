@@ -1,29 +1,57 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIMITS, exportFilename, type MemberOverview } from '../../shared/api';
 import { AuthorName } from './AuthorName';
 import { ApiError, type ApiClient } from '../api/client';
 import { downloadJson } from '../library/download';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
-import { downloadIcon, inviteIcon } from './icons';
+import { downloadIcon, inviteIcon, keyIcon } from './icons';
+import { accessLinkUrl } from '../app/invitationLink';
 
 const describe = (cause: unknown) =>
   cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
 
 export interface MembersPanelProps {
   api: ApiClient;
-  /** The signed-in owner; they cannot be revoked. */
+  /** The signed-in owner; they cannot revoke themselves. */
   selfId: string;
   /** Saves the export on this device. Replaceable so tests need no browser download. */
   download?: (filename: string, data: unknown) => void;
 }
 
-/** Owner-only: issue one-use invitations, revoke members and download a backup. */
+interface NewLink {
+  url: string;
+  expiresAt: string;
+}
+
+/** A link's secret exists only in the reply that made it; the server keeps just its hash. */
+function LinkField({ id, label, link }: { id: string; label: string; link: NewLink }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Brings it into view in a long list, selected and ready to copy.
+  useEffect(() => inputRef.current?.focus(), [link.url]);
+  return (
+    <div className="members__invite">
+      <label htmlFor={id}>{label} (shown only now)</label>
+      <input
+        ref={inputRef}
+        id={id}
+        className="text-input"
+        readOnly
+        value={link.url}
+        onFocus={(event) => event.currentTarget.select()}
+      />
+      <p className="muted">Expires {new Date(link.expiresAt).toLocaleString()}.</p>
+    </div>
+  );
+}
+
+/** Owner-only: issue one-use links, revoke members and download a backup. */
 export function MembersPanel({ api, selfId, download = downloadJson }: MembersPanelProps) {
   const [members, setMembers] = useState<MemberOverview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [invite, setInvite] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [invite, setInvite] = useState<NewLink | null>(null);
+  const [signIn, setSignIn] = useState<(NewLink & { memberId: string }) | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,12 +71,21 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
     setBusy(true);
     setError(null);
     try {
-      const created = await api.createInvitation();
-      // The token exists only in this response; the server keeps just its hash.
-      setInvite({
-        url: `${window.location.origin}/join#invite=${created.token}`,
-        expiresAt: created.expiresAt,
-      });
+      const { token, expiresAt } = await api.createInvitation();
+      setInvite({ url: accessLinkUrl({ kind: 'invite', token }), expiresAt });
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createSignInLink = async (memberId: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { token, expiresAt } = await api.createSignInLink(memberId);
+      setSignIn({ memberId, url: accessLinkUrl({ kind: 'signin', token }), expiresAt });
     } catch (cause) {
       setError(describe(cause));
     } finally {
@@ -62,6 +99,7 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
     try {
       await api.revokeMember(member.id);
       setConfirming(null);
+      setSignIn((link) => (link?.memberId === member.id ? null : link));
       await load();
     } catch (cause) {
       setError(describe(cause));
@@ -105,19 +143,7 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
         disabled={busy}
         onClick={() => void createInvitation()}
       />
-      {invite && (
-        <div className="members__invite">
-          <label htmlFor="invite-url">Invitation link (shown only now)</label>
-          <input
-            id="invite-url"
-            className="text-input"
-            readOnly
-            value={invite.url}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <p className="muted">Expires {new Date(invite.expiresAt).toLocaleString()}.</p>
-        </div>
-      )}
+      {invite && <LinkField id="invite-url" label="Invitation link" link={invite} />}
 
       <h3>Back up the library</h3>
       <p className="muted">
@@ -138,6 +164,11 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
       )}
 
       <h3>Everyone</h3>
+      <p className="muted">
+        Someone who signed out, or has a new device, needs a sign-in link. It brings back their name
+        and notes, works once and expires in {LIMITS.signInLinkHours} hours. Whoever opens it is
+        signed in as them, so send it privately. A new link cancels their last one.
+      </p>
       {!members ? (
         !error && <p className="muted">Loading members…</p>
       ) : (
@@ -159,22 +190,42 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
                   {member.revokedAt ? ', revoked' : ''}
                 </span>
               </span>
-              {member.id !== selfId &&
-                !member.revokedAt &&
-                (confirming === member.id ? (
-                  <span className="members__actions">
-                    <Button disabled={busy} onClick={() => void revoke(member)}>
-                      Confirm: revoke {member.pseudonym}
-                    </Button>
-                    <Button variant="quiet" onClick={() => setConfirming(null)}>
-                      Cancel
-                    </Button>
-                  </span>
-                ) : (
-                  <Button variant="quiet" onClick={() => setConfirming(member.id)}>
-                    Revoke {member.pseudonym}
-                  </Button>
-                ))}
+              {!member.revokedAt && (
+                <span className="members__actions">
+                  {confirming === member.id ? (
+                    <>
+                      <Button disabled={busy} onClick={() => void revoke(member)}>
+                        Confirm: revoke {member.pseudonym}
+                      </Button>
+                      <Button variant="quiet" onClick={() => setConfirming(null)}>
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <IconButton
+                        icon={keyIcon}
+                        label={`Create sign-in link for ${member.pseudonym}`}
+                        data-tooltip="Create sign-in link"
+                        disabled={busy}
+                        onClick={() => void createSignInLink(member.id)}
+                      />
+                      {member.id !== selfId && (
+                        <Button variant="quiet" onClick={() => setConfirming(member.id)}>
+                          Revoke {member.pseudonym}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </span>
+              )}
+              {signIn?.memberId === member.id && (
+                <LinkField
+                  id="sign-in-url"
+                  label={`Sign-in link for ${member.pseudonym}`}
+                  link={signIn}
+                />
+              )}
             </li>
           ))}
         </ul>

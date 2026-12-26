@@ -76,12 +76,28 @@ npm run dev:api        # terminal 1: the API on :8787
 npm run dev            # terminal 2: the app on :5173
 ```
 
-Open the printed link, choose a pseudonym, and you are the owner. Use **Members** to create more one-use invitation links (7 days by default) and to revoke members. Local state lives in `.wrangler/` (gitignored); delete it to start over. Re-running `db:bootstrap` issues a fresh owner link, which is the recovery path if the owner loses their session.
+Open the printed link, choose a pseudonym, and you are the owner. Use **Members** to create more one-use invitation links (7 days by default), to make sign-in links for members who lost their session, and to revoke members. Local state lives in `.wrangler/` (gitignored); delete it to start over.
+
+After pulling changes, run `npm run db:migrate` even if the servers are running: `dev:api` reloads the Worker at once, and it answers 500 until the database has any new columns. If the page stays blank after files were renamed, restart `npm run dev`.
+
+### Signing back in
+
+There are no passwords, so someone who signed out, cleared their browser data or has a new device needs a sign-in link. It brings back their name, role, color and shared notes.
+
+1. An owner opens **Members** and presses the key beside the person's name. The link works once and for 24 hours; making another cancels it.
+2. Send it privately, since whoever opens it is signed in as that person. They open it in the browser they read in and press **Sign in**.
+
+An owner can make a link for themselves, for a second device or before signing out. If no owner can sign in, make one on the machine that has the database (without `--member` this would invite a new owner instead):
+
+```sh
+npm run db:bootstrap -- --member "Pseudonym"
+```
 
 ### How access works
 
 - The invitation token is 256 bits of randomness carried in the URL fragment (never sent to a server until you press Join, and removed from the address bar immediately). Only its SHA-256 is stored.
 - Joining creates a member and an opaque session id (30 days, revocable). Only the session's hash is stored. The cookie is `HttpOnly`, `SameSite=Strict` and, when deployed over HTTPS, `Secure` with the `__Host-` prefix. Local HTTP development uses a plain `session` cookie instead (`DEV_INSECURE_COOKIES`, passed only by `dev:api`).
+- A sign-in link (`/join#signin=<token>`) brings back an existing member, with their name, role, color and notes. An owner makes it in **Members**; it works once, for 24 hours, and a new one cancels the last. The link names the member, so whoever opens it is signed in as them. It is stored and redeemed like an invitation, and is refused once the member is revoked. Sessions they have elsewhere stay valid.
 - The browser remembers who was last signed in (pseudonym, role and library name, no credential) so local books open during an outage. Signing out, or the server ending the session, forgets it.
 - Every `/api` route except redeeming an invitation requires a valid session; authorship is derived from the session, never from the request. State-changing requests must come from the app's own origin and carry JSON.
 - Pseudonyms are unique within a library, case-insensitively, and stay reserved after a member is revoked.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { createApiClient, isApiError, type ApiClient } from '../api/client';
 import { App, type AppProps } from './App';
-import { clearLocationFragment, readInvitationFromLocation } from './invitationLink';
+import { clearLocationFragment, readLinkFromLocation } from './invitationLink';
 import { JoinPage } from './JoinPage';
 import { unavailable } from '../library/apiShelf';
 import { forgetMember, recallMember, rememberMember } from './rememberedMember';
@@ -29,7 +29,7 @@ const onJoinRoute = () => window.location.pathname === '/join';
 export function Root({ api: injected, ...appProps }: RootProps) {
   const [auth, setAuth] = useState<Auth>({ status: 'loading' });
   const [joining, setJoining] = useState(() => onJoinRoute());
-  const [inviteToken] = useState(() => (onJoinRoute() ? readInvitationFromLocation() : null));
+  const [link] = useState(() => (onJoinRoute() ? readLinkFromLocation() : null));
   const signedOut = useCallback(() => {
     forgetMember();
     setAuth({ status: 'anonymous' });
@@ -70,7 +70,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
     return (
       <JoinPage
         api={api}
-        token={inviteToken}
+        link={link}
         onJoined={(me) => {
           window.history.replaceState(null, '', '/');
           setJoining(false);
@@ -108,8 +108,9 @@ export function Root({ api: injected, ...appProps }: RootProps) {
         </>
       ) : (
         <p>
-          This is a private reading room. You need an invitation link from a member to get in. Open
-          the link you were sent to join.
+          This is a private reading room. You need an invitation link from its owner to get in. If
+          you have been here before, ask for a sign-in link instead: it brings back your name and
+          your notes.
         </p>
       )}
     </main>

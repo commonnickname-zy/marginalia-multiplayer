@@ -1,4 +1,5 @@
 import {
+  LIMITS,
   parseCreateInvitationRequest,
   type CreateInvitationResponse,
   type MemberOverview,
@@ -9,7 +10,8 @@ import { requireOwner, requireOwnerToWrite } from '../auth';
 import { HttpError, json, noContent, readJson, type Clock, type Env } from '../http';
 import { hashToken, newId, randomToken } from '../tokens';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 export async function createInvitation(
   request: Request,
@@ -37,6 +39,50 @@ export async function createInvitation(
       now.toISOString(),
     )
     .run();
+
+  const body: CreateInvitationResponse = { invitation: { id, token, expiresAt } };
+  return json(body, 201);
+}
+
+/**
+ * Makes a one-use link that signs a member of the owner's library back in, on a browser that has
+ * lost its session. A new link cancels the member's earlier unused one, so that a link sent to the
+ * wrong place can be called back.
+ */
+export async function createSignInLink(
+  request: Request,
+  env: Env,
+  clock: Clock,
+  memberId: string,
+): Promise<Response> {
+  const principal = await requireOwnerToWrite(request, env, clock);
+  const now = clock();
+  const expiresAt = new Date(now.getTime() + LIMITS.signInLinkHours * HOUR_MS).toISOString();
+  const token = randomToken();
+  const id = newId();
+  const [, created] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE invitation SET expires_at = ?1
+        WHERE member_id = ?2 AND library_id = ?3 AND redeemed_at IS NULL AND expires_at > ?1`,
+    ).bind(now.toISOString(), memberId, principal.libraryId),
+    env.DB.prepare(
+      `INSERT INTO invitation
+         (id, library_id, token_hash, role, expires_at, created_by, created_at, member_id)
+       SELECT ?1, library_id, ?2, role, ?3, ?4, ?5, id FROM member
+        WHERE id = ?6 AND library_id = ?7 AND revoked_at IS NULL`,
+    ).bind(
+      id,
+      await hashToken(token),
+      expiresAt,
+      principal.memberId,
+      now.toISOString(),
+      memberId,
+      principal.libraryId,
+    ),
+  ]);
+  if (created?.meta.changes !== 1) {
+    throw new HttpError(404, 'not_found', 'There is no such member, or they were revoked.');
+  }
 
   const body: CreateInvitationResponse = { invitation: { id, token, expiresAt } };
   return json(body, 201);

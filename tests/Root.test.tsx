@@ -102,6 +102,7 @@ describe('Root', () => {
     it('forgets the member on signing out', async () => {
       const { user } = renderRoot();
       await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, sign out' }));
       await screen.findByText(/need an invitation link/);
       cleanup();
 
@@ -175,7 +176,38 @@ describe('Root', () => {
       await user.type(await screen.findByLabelText('Pseudonym'), 'Night Heron');
       await user.click(screen.getByRole('button', { name: 'Join' }));
       await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, sign out' }));
       expect(await screen.findByText(/need an invitation link/)).toBeInTheDocument();
+    });
+  });
+
+  describe('signing back in', () => {
+    it('hides the secret and waits to be told, so that opening the link does not use it up', async () => {
+      go(`/join#signin=${TOKEN}`);
+      const api = fakeApi();
+      const { user } = renderRoot(api);
+      const button = await screen.findByRole('button', { name: 'Sign in' });
+      await waitFor(() => expect(window.location.hash).toBe(''));
+      expect(screen.queryByLabelText('Pseudonym')).not.toBeInTheDocument();
+      expect(api.redeemSignInLink).not.toHaveBeenCalled();
+
+      await user.click(button);
+      expect(await screen.findByTestId('account-pseudonym')).toHaveTextContent('Reader One');
+      expect(api.redeemSignInLink).toHaveBeenCalledExactlyOnceWith(TOKEN);
+      expect(api.redeemInvitation).not.toHaveBeenCalled();
+      expect(window.location.pathname).toBe('/');
+    });
+
+    it('shows why a link was refused', async () => {
+      go(`/join#signin=${TOKEN}`);
+      const api = fakeApi();
+      api.redeemSignInLink.mockRejectedValue(
+        new ApiError(400, 'invalid_invitation', 'This sign-in link is not valid.'),
+      );
+      const { user } = renderRoot(api);
+      await user.click(await screen.findByRole('button', { name: 'Sign in' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('This sign-in link is not valid.');
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
     });
   });
 

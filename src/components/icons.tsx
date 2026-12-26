@@ -52,6 +52,12 @@ export const inviteIcon = icon(
     <path d="M3.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M19 7v6m-3-3h6" />
   </>,
 );
+export const keyIcon = icon(
+  <>
+    <circle cx="8" cy="15.5" r="4" />
+    <path d="M11 12.5L20 3.5M16 7.5l3 3M13 10.5l2 2" />
+  </>,
+);
 export const closeIcon = icon(<path d="M6 6l12 12M18 6L6 18" />);
 export const postIcon = icon(<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z" />);
 /** Kept on this device. */

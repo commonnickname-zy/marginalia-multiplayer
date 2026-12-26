@@ -24,7 +24,8 @@ export interface MeResponse {
 
 export interface RedeemRequest {
   token: string;
-  pseudonym: string;
+  /** Chosen when joining. Absent when a sign-in link brings back a member who already has one. */
+  pseudonym?: string;
 }
 
 export interface SetColorRequest {
@@ -74,6 +75,7 @@ export interface CreateInvitationRequest {
   expiresInDays?: number;
 }
 
+/** Answers a new invitation and a new sign-in link alike. */
 export interface CreateInvitationResponse {
   invitation: {
     id: string;
@@ -245,6 +247,7 @@ export const LIMITS = {
   cfiMax: 1000,
   invitationDaysMax: 30,
   invitationDaysDefault: 7,
+  signInLinkHours: 24,
 } as const;
 
 /** An invitation or session secret: 32 random bytes, base64url without padding. */
@@ -292,6 +295,7 @@ export function parseRedeemRequest(body: unknown): Parsed<RedeemRequest> {
   if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) {
     return fail('The invitation token is malformed.');
   }
+  if (body['pseudonym'] === undefined) return { ok: true, value: { token } };
   const pseudonym = parsePseudonym(body['pseudonym']);
   if (!pseudonym.ok) return pseudonym;
   return { ok: true, value: { token, pseudonym: pseudonym.value } };

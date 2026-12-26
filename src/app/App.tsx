@@ -6,9 +6,10 @@ import { IndexedDbNoteRepository, type NoteRepository } from '../annotations/not
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
 import { ColorPicker } from '../components/ColorPicker';
 import { HeaderPanel } from '../components/HeaderPanel';
-import { membersIcon } from '../components/icons';
+import { membersIcon, signOutIcon } from '../components/icons';
 import { MembersPanel } from '../components/MembersPanel';
 import { Shelf } from '../components/Shelf';
+import { SignOut } from '../components/SignOut';
 import { ThemePicker } from '../components/ThemePicker';
 import type { ShelfBook } from '../domain/types';
 import { ApiShelfRepository } from '../library/apiShelf';
@@ -142,9 +143,11 @@ export function App({
                 <MembersPanel api={api} selfId={me.member.id} />
               </HeaderPanel>
             )}
+            <HeaderPanel icon={signOutIcon} label="Sign out" width={288}>
+              <SignOut isOwner={isOwner} onSignOut={signOut} />
+            </HeaderPanel>
           </>
         ),
-        onSignOut: () => void signOut(),
       }}
     />
   );

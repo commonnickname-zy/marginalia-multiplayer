@@ -388,6 +388,13 @@ describe('App: signed-in member and the shared shelf', () => {
   it('signs out through the server, then hands over to the signed-out screen', async () => {
     const { user, api, onSignedOut } = renderApp(reader);
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    // Asks first, since coming back takes a link from the owner.
+    expect(screen.getByRole('dialog', { name: 'Sign out' })).toHaveTextContent(/sign-in link/);
+    expect(api.logout).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(api.logout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, sign out' }));
     await waitFor(() => expect(onSignedOut).toHaveBeenCalledOnce());
     expect(api.logout).toHaveBeenCalledOnce();
   });
@@ -396,6 +403,7 @@ describe('App: signed-in member and the shared shelf', () => {
     const { user, api, onSignedOut } = renderApp(reader);
     api.logout.mockRejectedValueOnce(new ApiError(0, 'network', 'Could not reach the server.'));
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, sign out' }));
     expect(await screen.findByText('Could not reach the server.')).toBeInTheDocument();
     expect(onSignedOut).not.toHaveBeenCalled();
   });

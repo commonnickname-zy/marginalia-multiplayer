@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { ORIGIN, createInvitation, joinAsMember, redeem, test } from './fixtures';
+import { ORIGIN, createInvitation, joinAsMember, redeem, signOut, test } from './fixtures';
 import { EXPIRED_TOKEN, tokenFor } from './support/slots.mjs';
 import { epubLeaks, fixtureSha256, importFixture, watchRequests } from './helpers';
 
@@ -217,8 +217,7 @@ test.describe('membership', () => {
 
   test('signing out ends the session on the server', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByText(/private reading room/)).toBeVisible();
+    await signOut(page);
     expect((await page.context().request.get(`${ORIGIN}/api/me`)).status()).toBe(401);
   });
 });

@@ -40,9 +40,14 @@ Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-
 
 ## Owner recovery checklist
 
-1. Run `node scripts/bootstrap-owner.mjs` against the target database to issue a new owner invitation (check the script for the exact conditions).
-2. Redeem it once and confirm the Members panel shows you as owner.
-3. Revoke any member whose invitation or session may have leaked.
+1. If another owner can still sign in, they make you a sign-in link in Members.
+2. Otherwise run `node scripts/bootstrap-owner.mjs --local --member "Your pseudonym"` (or `--remote --origin https://your-domain`) and open the link it prints. Without `--member` it makes an invitation for a new owner with a new pseudonym.
+3. Confirm the header shows your name and Members opens.
+4. Revoke any member whose invitation or session may have leaked.
+
+## A member who lost their session
+
+Members, then the key beside their name (owner only). Send the link privately: it signs whoever opens it in as that member. It works once and for 24 hours. If it went to the wrong place, make another, which cancels it. An owner can make one for themselves to sign in on a second device.
 
 ## Known dependency risk
 

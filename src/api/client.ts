@@ -44,6 +44,8 @@ export interface ApiClient {
   /** Changes the caller's own colour (`#rrggbb`), which everyone in the library sees. */
   setColor(color: string): Promise<MeResponse>;
   redeemInvitation(token: string, pseudonym: string): Promise<MeResponse>;
+  /** Signs in as the member the link was made for. */
+  redeemSignInLink(token: string): Promise<MeResponse>;
   logout(): Promise<void>;
   listBooks(): Promise<BookDto[]>;
   addBook(book: AddBookRequest): Promise<AddBookResponse>;
@@ -52,6 +54,8 @@ export interface ApiClient {
   createInvitation(expiresInDays?: number): Promise<CreateInvitationResponse['invitation']>;
   listMembers(): Promise<MemberOverview[]>;
   revokeMember(memberId: string): Promise<void>;
+  /** Owner only. Cancels the member's earlier unused link. */
+  createSignInLink(memberId: string): Promise<CreateInvitationResponse['invitation']>;
   /** Owner only: everything shared in the library, without any EPUB bytes. */
   exportLibrary(): Promise<LibraryExport>;
   listAnnotations(bookId: string): Promise<AnnotationDto[]>;
@@ -136,6 +140,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     setColor: (color) => call<MeResponse>('PATCH', '/api/me', { color }),
     redeemInvitation: (token, pseudonym) =>
       call<MeResponse>('POST', '/api/invitations/redeem', { token, pseudonym }),
+    redeemSignInLink: (token) => call<MeResponse>('POST', '/api/invitations/redeem', { token }),
     logout: () => call<void>('POST', '/api/logout'),
     listBooks: async () => (await call<BooksResponse>('GET', '/api/books')).books,
     addBook: (book) => call<AddBookResponse>('POST', '/api/books', book),
@@ -152,6 +157,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listMembers: async () => (await call<MembersResponse>('GET', '/api/members')).members,
     revokeMember: (memberId) =>
       call<void>('POST', `/api/members/${encodeURIComponent(memberId)}/revoke`),
+    createSignInLink: async (memberId) =>
+      (
+        await call<CreateInvitationResponse>(
+          'POST',
+          `/api/members/${encodeURIComponent(memberId)}/sign-in-link`,
+        )
+      ).invitation,
     exportLibrary: () => call<LibraryExport>('GET', '/api/library/export'),
     listAnnotations: async (bookId) =>
       (

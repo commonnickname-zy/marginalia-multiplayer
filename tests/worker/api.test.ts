@@ -106,7 +106,7 @@ describe('invitations and sessions', () => {
       { token: 'A'.repeat(43), pseudonym: 'x' },
       { token: 'A'.repeat(43), pseudonym: 'y'.repeat(33) },
       { token: 'A'.repeat(43), pseudonym: 'bad\u0000name' },
-      { token: 'A'.repeat(43) },
+      { token: 'A'.repeat(43), pseudonym: null },
       'nope',
     ]) {
       const response = await call(world, 'POST', '/api/invitations/redeem', { body });

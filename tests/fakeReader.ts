@@ -233,6 +233,7 @@ export function fakeApi(me: MeResponse = readerMe) {
       member: { ...me.member, color },
     })),
     redeemInvitation: vi.fn<ApiClient['redeemInvitation']>(async () => me),
+    redeemSignInLink: vi.fn<ApiClient['redeemSignInLink']>(async () => me),
     logout: vi.fn<ApiClient['logout']>(async () => undefined),
     listBooks: vi.fn<ApiClient['listBooks']>(async () => []),
     addBook: vi.fn<ApiClient['addBook']>(async () => {
@@ -246,6 +247,11 @@ export function fakeApi(me: MeResponse = readerMe) {
     })),
     listMembers: vi.fn<ApiClient['listMembers']>(async () => []),
     revokeMember: vi.fn<ApiClient['revokeMember']>(async () => undefined),
+    createSignInLink: vi.fn<ApiClient['createSignInLink']>(async () => ({
+      id: 'invitation-2',
+      token: 'S'.repeat(43),
+      expiresAt: '2030-01-02T00:00:00.000Z',
+    })),
     exportLibrary: vi.fn<ApiClient['exportLibrary']>(async () => ({
       format: 'shared-marginalia-export' as const,
       version: 1 as const,
