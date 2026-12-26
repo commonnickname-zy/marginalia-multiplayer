@@ -41,7 +41,7 @@ function behindSurface(adapter: ReaderAdapter, threads: readonly NoteThread[]): 
 }
 
 /**
- * Previous/next through every note in document order, wrapping at both ends. While the last visited
+ * Previous/next through every note in document order, stopping at the first and the last. While the last visited
  * note is still on screen (or nothing has scrolled since the jump) stepping continues from it,
  * otherwise from the reading position. Alt+Shift+N and Alt+Shift+P do the same.
  */
@@ -56,6 +56,8 @@ export function useCommentNavigation(
 
   const [cursorId, setCursorId] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const [hasNext, setHasNext] = useState(false);
   const [emphasisId, setEmphasisId] = useState<string | null>(null);
   const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
   const cursorRef = useRef<string | null>(null);
@@ -78,10 +80,34 @@ export function useCommentNavigation(
     return unmoved || onSurface(adapter, thread, metrics);
   }, [adapter]);
 
+  /** The notes that previous and next would go to from here. */
+  const targets = useCallback((): Record<Direction, NoteThread | null> => {
+    const list = orderedRef.current;
+    if (!adapter || list.length === 0) return { [-1]: null, 1: null };
+    const at = list.findIndex((t) => t.id === cursorRef.current);
+    const behind = at >= 0 && holdsCursor() ? null : behindSurface(adapter, list);
+    const target = (direction: Direction) => {
+      const index = behind
+        ? indexFromPosition(behind, direction)
+        : stepIndex(at, direction, list.length);
+      return index === null ? null : (list[index] ?? null);
+    };
+    return { [-1]: target(-1), 1: target(1) };
+  }, [adapter, holdsCursor]);
+
+  const refresh = useCallback(() => {
+    const { [-1]: previous, 1: next } = targets();
+    setShown(holdsCursor());
+    setHasPrevious(previous !== null);
+    setHasNext(next !== null);
+  }, [holdsCursor, targets]);
+
+  // Notes come and go too, which moves the first and the last.
   useEffect(() => {
     if (!adapter || !ready) return;
-    return adapter.onLayoutChange(() => setShown(holdsCursor()));
-  }, [adapter, ready, holdsCursor]);
+    refresh();
+    return adapter.onLayoutChange(refresh);
+  }, [adapter, ready, refresh, ordered]);
 
   const requestOpen = useCallback(
     (threadId: string) => setOpenRequest((last) => ({ threadId, nonce: (last?.nonce ?? 0) + 1 })),
@@ -93,13 +119,14 @@ export function useCommentNavigation(
       if (!adapter) return;
       cursorRef.current = thread.id;
       setCursorId(thread.id);
-      setShown(true);
       // One scroll at a time: concurrent ones would fight over the position.
       if (jumpingRef.current) {
         queuedRef.current = thread.cfiRange;
+        refresh();
         return;
       }
       jumpingRef.current = true;
+      refresh();
       let target: string | null = thread.cfiRange;
       while (target !== null) {
         queuedRef.current = null;
@@ -117,23 +144,18 @@ export function useCommentNavigation(
       }
       openAfterRef.current = null;
     },
-    [adapter, requestOpen],
+    [adapter, requestOpen, refresh],
   );
 
   const step = useCallback(
     (direction: Direction) => {
-      const list = orderedRef.current;
-      if (!adapter || !ready || list.length === 0) return;
-      const at = list.findIndex((t) => t.id === cursorRef.current);
-      const index =
-        at >= 0 && holdsCursor()
-          ? stepIndex(at, direction, list.length)
-          : indexFromPosition(behindSurface(adapter, list), direction);
-      const thread = list[index];
+      if (!ready) return;
+      const thread = targets()[direction];
+      if (!thread) return;
       openAfterRef.current = null;
-      if (thread) void jump(thread);
+      void jump(thread);
     },
-    [adapter, ready, holdsCursor, jump],
+    [ready, targets, jump],
   );
 
   useEffect(() => {
@@ -163,6 +185,8 @@ export function useCommentNavigation(
     count: ordered.length,
     /** 1-based place of the current note, or null when the reader has moved away from it. */
     position,
+    hasPrevious,
+    hasNext,
     emphasisId,
     openRequest,
     previous: () => step(-1),

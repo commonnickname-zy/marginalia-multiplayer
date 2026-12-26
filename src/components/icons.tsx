@@ -32,5 +32,11 @@ export const membersIcon = icon(
   </>,
 );
 export const signOutIcon = icon(<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />);
+export const findIcon = icon(
+  <>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l4.5 4.5" />
+  </>,
+);
 export const previousIcon = icon(<path d="M5 15l7-7 7 7" />);
 export const nextIcon = icon(<path d="M5 9l7 7 7-7" />);

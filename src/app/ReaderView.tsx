@@ -22,6 +22,7 @@ import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
 import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import { useReader } from '../reader/useReader';
+import { useScrollbarWidth } from '../reader/useScrollbarWidth';
 import { useWheelScroll } from '../reader/useWheelScroll';
 import { loadReaderSettings, saveReaderSettings } from './readerSettings';
 
@@ -63,6 +64,7 @@ export function ReaderView({
   const { adapter } = reader;
   const marginRef = useRef<HTMLElement>(null);
   useWheelScroll(marginRef, adapter);
+  useScrollbarWidth();
   const threads = useMemo(
     () =>
       mergeThreads(
@@ -97,24 +99,26 @@ export function ReaderView({
   return (
     <div className="app-shell">
       {header(
-        <ReaderSettings
-          preferences={preferences}
-          onChange={(next) => {
-            setPreferences(next);
-            saveReaderSettings(memberId, next);
-          }}
-          surfaceRef={reader.containerRef}
-        />,
+        <>
+          <SearchPanel
+            adapter={adapter}
+            ready={reader.status === 'ready'}
+            search={search}
+            onOpenNote={navigation.show}
+          />
+          <ReaderSettings
+            preferences={preferences}
+            onChange={(next) => {
+              setPreferences(next);
+              saveReaderSettings(memberId, next);
+            }}
+            surfaceRef={reader.containerRef}
+          />
+        </>,
       )}
 
       <div className="app-sidebar">
-        <SearchPanel
-          adapter={adapter}
-          ready={reader.status === 'ready'}
-          search={search}
-          onOpenNote={navigation.show}
-        />
-        <nav aria-label="Chapters" hidden={search.query !== null}>
+        <nav aria-label="Chapters">
           <h2 className="section-label">Chapters</h2>
           {reader.status === 'ready' ? (
             <TocList
@@ -159,6 +163,8 @@ export function ReaderView({
         <CommentNav
           count={navigation.count}
           position={navigation.position}
+          hasPrevious={navigation.hasPrevious}
+          hasNext={navigation.hasNext}
           onPrevious={navigation.previous}
           onNext={navigation.next}
         />

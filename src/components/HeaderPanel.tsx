@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { Button } from './Button';
 import { FloatingPanel } from './FloatingPanel';
 import { IconButton } from './IconButton';
+import { scrollbarWidth } from '../reader/useScrollbarWidth';
 
 const EDGE = 8;
 
@@ -22,9 +23,10 @@ export function HeaderPanel({ icon, label, width, children }: HeaderPanelProps) 
 
   const show = useCallback(() => {
     const button = anchorRef.current!.getBoundingClientRect();
+    const right = window.innerWidth - scrollbarWidth() - EDGE;
     setPlace({
       top: button.bottom + EDGE,
-      left: Math.max(EDGE, Math.min(button.left, window.innerWidth - width - EDGE)),
+      left: Math.max(EDGE, Math.min(button.left, right - width)),
     });
   }, [width]);
 

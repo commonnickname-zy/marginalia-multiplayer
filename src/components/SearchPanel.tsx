@@ -3,6 +3,8 @@ import type { ReaderAdapter } from '../reader/ReaderAdapter';
 import type { Excerpt } from '../reader/textSearch';
 import type { useSearch } from '../search/useSearch';
 import { Button } from './Button';
+import { IconButton } from './IconButton';
+import { findIcon } from './icons';
 
 export interface SearchPanelProps {
   adapter: ReaderAdapter | null;
@@ -34,7 +36,10 @@ function Snippet({ before, match, after }: Excerpt) {
   );
 }
 
-/** Search box and results. Alt+Shift+F focuses it; the browser's own find is left alone. */
+/**
+ * Search box for the header; the results open below it, over the notes column, and stay open while
+ * stepping through them. Alt+Shift+F focuses it; the browser's own find is left alone.
+ */
 export function SearchPanel({ adapter, ready, search, onOpenNote }: SearchPanelProps) {
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -62,7 +67,12 @@ export function SearchPanel({ adapter, ready, search, onOpenNote }: SearchPanelP
   };
 
   return (
-    <div className="search">
+    <div
+      className="search"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') close();
+      }}
+    >
       <form
         role="search"
         className="search__form"
@@ -82,17 +92,12 @@ export function SearchPanel({ adapter, ready, search, onOpenNote }: SearchPanelP
           disabled={!ready}
           value={draft}
           onChange={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') close();
-          }}
         />
-        <Button type="submit" variant="quiet" disabled={!ready || !draft.trim()}>
-          Find
-        </Button>
+        <IconButton icon={findIcon} label="Find" type="submit" disabled={!ready || !draft.trim()} />
       </form>
 
       {query !== null && (
-        <section aria-label="Search results">
+        <section aria-label="Search results" className="search__results">
           <p role="status" className="search__status">
             {statusLine(search)}
           </p>

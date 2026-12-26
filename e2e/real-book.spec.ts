@@ -156,9 +156,16 @@ test.describe('real book', () => {
     await expect(page.getByText(`${notes} shared notes in this book.`)).toBeVisible();
     const next = page.getByRole('button', { name: 'Next note' });
     const status = page.getByRole('group', { name: 'Note navigation' }).getByRole('status');
+    const previous = page.getByRole('button', { name: 'Previous note' });
     const visited = new Set<string>();
+    // The book reopened at the last note. Walk back to the first, then through all of them.
+    for (let k = 0; k <= notes && (await previous.isEnabled()); k += 1) {
+      await previous.click();
+      await settled(page);
+    }
+    await expect(status).toHaveText(`1 of ${notes}`);
     for (let k = 0; k < notes; k += 1) {
-      await next.click();
+      if (k > 0) await next.click();
       await settled(page);
       await expect(status).toHaveText(new RegExp(`^\\d+ of ${notes}$`));
       visited.add(await status.innerText());
@@ -167,6 +174,7 @@ test.describe('real book', () => {
       expect(Math.max(...offsets)).toBeLessThanOrEqual(2);
     }
     expect(visited.size).toBe(notes);
+    await expect(next).toBeDisabled();
     await expect(page.getByText(/could not be placed/)).toHaveCount(0);
     expect(epubLeaks(seen)).toEqual([]);
   });

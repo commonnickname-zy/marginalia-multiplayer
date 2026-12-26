@@ -121,8 +121,23 @@
   gap: var(--space-2);
 }
 
-.search {
-  margin-bottom: var(--space-3);
+.search__form {
+  align-items: center;
+}
+
+/* Over the notes rather than the text, which must stay in view while stepping through results. */
+.search__results {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: calc(var(--scrollbar-lane) + var(--space-2));
+  width: calc(var(--margin-width) - 2 * var(--space-2));
+  max-height: calc(100vh - 7rem);
+  padding: var(--space-2) var(--space-3);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 8px 28px rgb(43 38 32 / 0.25);
 }
 
 .search__form,
@@ -132,9 +147,9 @@
 }
 
 .search__input {
-  flex: 1;
+  width: 14rem;
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
@@ -143,7 +158,7 @@
   font-size: 0.875rem;
 }
 
-.search .btn {
+.search__actions .btn {
   padding: var(--space-1) var(--space-2);
   font-size: 0.8125rem;
 }
@@ -181,7 +196,7 @@
 }
 
 .search-result:hover {
-  background: var(--color-surface);
+  background: var(--color-bg);
 }
 
 .search-result__source {

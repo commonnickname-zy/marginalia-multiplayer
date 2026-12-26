@@ -144,7 +144,7 @@
   background: none;
   color: var(--color-accent);
   cursor: pointer;
-  filter: drop-shadow(0 0 2px var(--color-bg)) drop-shadow(0 1px 3px rgb(43 38 32 / 0.45));
+  filter: drop-shadow(0 0 2px var(--color-side)) drop-shadow(0 1px 3px rgb(43 38 32 / 0.45));
   opacity: 0.75;
   transform: translateX(-50%);
 }
@@ -158,6 +158,14 @@
 .comment-nav__arrow:hover,
 .comment-nav__arrow:focus-visible {
   opacity: 1;
+}
+
+.comment-nav__arrow:disabled {
+  color: var(--color-ink-muted);
+  cursor: default;
+  filter: none;
+  opacity: 0.35;
+  pointer-events: none; /* or the wheel would not scroll the book here */
 }
 
 .comment-nav__arrow--previous {

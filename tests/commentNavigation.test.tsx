@@ -52,18 +52,19 @@ describe('note order', () => {
     expect(inDocumentOrder(ALL).map((t) => t.id)).toEqual(['early', 'late', 'second', 'third']);
   });
 
-  it('wraps at both ends', () => {
-    expect(stepIndex(3, 1, 4)).toBe(0);
-    expect(stepIndex(0, -1, 4)).toBe(3);
-    expect(indexFromPosition([true, true], 1)).toBe(0);
-    expect(indexFromPosition([false, false], -1)).toBe(1);
+  it('stops at both ends', () => {
+    expect(stepIndex(2, 1, 4)).toBe(3);
+    expect(stepIndex(3, 1, 4)).toBeNull();
+    expect(stepIndex(0, -1, 4)).toBeNull();
+    expect(indexFromPosition([true, true], 1)).toBeNull();
+    expect(indexFromPosition([false, false], -1)).toBeNull();
     expect(indexFromPosition([true, false, false], 1)).toBe(1);
     expect(indexFromPosition([true, false, false], -1)).toBe(0);
   });
 });
 
 describe('useCommentNavigation', () => {
-  it('visits every note once in order, including unrendered chapters, then wraps', async () => {
+  it('visits every note once in order, including unrendered chapters, then stops', async () => {
     const fake = reader();
     const { result } = render(fake);
     expect(result.current.position).toBeNull();
@@ -71,12 +72,28 @@ describe('useCommentNavigation', () => {
       act(() => result.current.next());
       await flush();
     }
-    expect(visited(fake)).toEqual(['early', 'late', 'second', 'third', 'early']);
-    expect(result.current.position).toBe(1);
+    expect(visited(fake)).toEqual(['early', 'late', 'second', 'third']);
+    expect(result.current).toMatchObject({ position: 4, hasPrevious: true, hasNext: false });
+    expect(result.current.emphasisId).toBe('third');
     act(() => result.current.previous());
     await flush();
-    expect(result.current.position).toBe(4);
-    expect(result.current.emphasisId).toBe('third');
+    expect(result.current).toMatchObject({ position: 3, hasPrevious: true, hasNext: true });
+  });
+
+  it('knows whether there are notes before and after the reading position', () => {
+    const fake = reader(0);
+    const { result } = render(fake);
+    // The start of the book, with the first note still ahead.
+    expect(result.current).toMatchObject({ position: null, hasPrevious: false, hasNext: true });
+
+    fake.metrics = metrics(1200);
+    act(() => fake.layoutListener());
+    expect(result.current).toMatchObject({ hasPrevious: true, hasNext: true });
+
+    // Past the last chapter with a note.
+    fake.metrics = { ...metrics(9000), sections: [{ index: 9, top: 0, height: 10000 }] };
+    act(() => fake.layoutListener());
+    expect(result.current).toMatchObject({ hasPrevious: true, hasNext: false });
   });
 
   it('starts from the reading position', async () => {

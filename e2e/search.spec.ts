@@ -58,6 +58,15 @@ test('finds text in unopened chapters and in notes without sending it anywhere',
   await page.keyboard.press('Enter');
   await expect(status).toHaveText('1 match');
   await expect(results.getByRole('button', { name: new RegExp(CH3_TITLE) })).toBeVisible();
+  // The box is in the header. The results lie beside the text, and the chapters stay.
+  await expect(page.getByRole('banner').getByRole('searchbox')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Chapters' })).toBeVisible();
+  const panel = (await results.boundingBox())!;
+  const text = (await page.locator('.reader-host').boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(text.x + text.width);
+  expect(panel.y).toBeGreaterThanOrEqual(text.y);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(1440);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(600);
   await results.getByRole('button', { name: /trimmed the wick/ }).click();
   await expect.poll(async () => (await marked(page))?.text).toBe('trimmed the wick');
   await expect
@@ -81,8 +90,8 @@ test('finds text in unopened chapters and in notes without sending it anywhere',
   await box.fill('xylophone');
   await box.press('Enter');
   await expect(status).toHaveText('No matches in the book or the notes.');
-  await results.getByRole('button', { name: 'Close search' }).click();
-  await expect(page.getByRole('navigation', { name: 'Chapters' })).toBeVisible();
+  await box.press('Escape');
+  await expect(results).toHaveCount(0);
 
   expect(seen.filter((r) => /zeppelin|xylophone|wick/i.test(r.url))).toEqual([]);
   expect(epubLeaks(seen)).toEqual([]);

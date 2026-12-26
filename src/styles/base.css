@@ -22,7 +22,7 @@ body {
   height: 100vh;
   grid-template-columns:
     var(--sidebar-width) var(--overview-width)
-    minmax(0, 1fr) var(--margin-width);
+    minmax(0, 1fr) calc(var(--margin-width) + var(--scrollbar-lane));
   grid-template-rows: auto 1fr;
   grid-template-areas:
     'header header header header'
@@ -31,6 +31,8 @@ body {
 
 .app-header {
   grid-area: header;
+  position: relative;
+  z-index: 10; /* its tooltips and search results lie over the page */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -68,6 +70,7 @@ body {
   padding: var(--space-3);
   overflow-y: auto;
   border-right: 1px solid var(--color-border);
+  background: var(--color-side);
 }
 
 .app-reader {
@@ -82,8 +85,10 @@ body {
   grid-area: margin;
   position: relative;
   min-height: 0;
+  margin-right: var(--scrollbar-lane);
   overflow: clip; /* not hidden: focusing a half-visible preview must not scroll the column */
   border-left: 1px solid var(--color-border);
+  background: var(--color-side);
 }
 
 /* EPUB.js needs a definite height to size its scrolling container. */
@@ -94,8 +99,15 @@ body {
 }
 
 /* EPUB.js scrolls by the height of a chapter added above the view. Browser scroll anchoring would
-   scroll by it again (and not at all at the very top), so it is off. */
+   scroll by it again (and not at all at the very top), so it is off.
+   The container reaches under the notes column, which puts its scroll bar at the window's edge.
+   EPUB.js subtracts the padding, so the text stays in its own column. */
 .reader-host .epub-container {
+  --beside: calc(var(--margin-width) + var(--scrollbar-lane) - var(--scrollbar-width));
+
+  width: calc(100% + var(--margin-width) + var(--scrollbar-lane)) !important;
+  padding-right: var(--beside);
+  background: linear-gradient(var(--color-side), var(--color-side)) right / var(--beside) no-repeat;
   overflow-anchor: none;
 }
 
@@ -148,8 +160,15 @@ body {
     height: 70vh;
   }
 
+  .reader-host .epub-container {
+    width: 100% !important;
+    padding-right: 0;
+    background: none;
+  }
+
   .app-sidebar,
   .app-margin {
+    margin-right: 0;
     border: 0;
     border-bottom: 1px solid var(--color-border);
   }

@@ -8,19 +8,18 @@ export function inDocumentOrder<T extends { id: string; cfiRange: string }>(
   return [...items].sort((a, b) => compareCfi(a.cfiRange, b.cfiRange) || a.id.localeCompare(b.id));
 }
 
-/** The neighbouring index, wrapping at both ends. */
-export const stepIndex = (index: number, direction: Direction, count: number): number =>
-  (index + direction + count) % count;
+/** The neighbouring index, or null at the first or last note. */
+export function stepIndex(index: number, direction: Direction, count: number): number | null {
+  const next = index + direction;
+  return next >= 0 && next < count ? next : null;
+}
 
 /**
  * Where to go when there is no current note. `behind[i]` says note `i` (in document order) is above
- * the reading surface. Next is the first note that is not; previous the last one that is. Wraps.
+ * the reading surface. Next is the first note that is not; previous the last one that is.
+ * Null if there is none.
  */
-export function indexFromPosition(behind: readonly boolean[], direction: Direction): number {
-  if (direction === 1) {
-    const ahead = behind.indexOf(false);
-    return ahead === -1 ? 0 : ahead;
-  }
-  const last = behind.lastIndexOf(true);
-  return last === -1 ? behind.length - 1 : last;
+export function indexFromPosition(behind: readonly boolean[], direction: Direction): number | null {
+  const index = direction === 1 ? behind.indexOf(false) : behind.lastIndexOf(true);
+  return index === -1 ? null : index;
 }

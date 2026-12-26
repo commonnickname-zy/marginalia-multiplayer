@@ -148,9 +148,27 @@ test('previous and next walk every note in book order', async ({ page }) => {
   await page.waitForTimeout(800);
   expect(Math.abs((await place(page, CH3_FIRST))! - landed)).toBeLessThan(0.01);
 
-  await next.click();
-  await arrive(1, CH1_FIRST, 'First in the book');
+  // It stops at the last note: the arrow is greyed out, and the shortcut does nothing either.
+  await expect(next).toBeDisabled();
+  await expect(previous).toBeEnabled();
+  await page.keyboard.press('Alt+Shift+N');
+  await arrive(3, CH3_FIRST, 'Third in the book');
+  // The wheel still scrolls the book with the pointer on the greyed-out arrow.
+  const scrollTop = () => page.locator('.epub-container').evaluate((c) => c.scrollTop);
+  const start = await scrollTop();
+  await page.mouse.move(down.x + down.width / 2, down.y + down.height / 2);
+  await page.mouse.wheel(0, -40);
+  await expect.poll(async () => Math.abs(start - (await scrollTop()) - 40)).toBeLessThan(3);
+
   await previous.click();
+  await arrive(2, CH2_FIRST, 'Second in the book');
+  await expect(next).toBeEnabled();
+  await previous.click();
+  await arrive(1, CH1_FIRST, 'First in the book');
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await arrive(2, CH2_FIRST, 'Second in the book');
+  await next.click();
   await arrive(3, CH3_FIRST, 'Third in the book');
 
   // A reply does not change the numbers. The number sits in the note's bottom right corner.
