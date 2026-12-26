@@ -37,8 +37,28 @@ export async function importFixture(page: Page) {
 export interface SeenRequest {
   method: string;
   url: string;
+  /** Not counting pictures in a note that really are small pictures. */
   bytes: number;
   contentType: string;
+}
+
+const isSmallPicture = (data: unknown): boolean => {
+  const bytes = Buffer.from(typeof data === 'string' ? data : '', 'base64');
+  const starts = (...magic: number[]) => magic.every((byte, at) => bytes[at] === byte);
+  return bytes.length <= 100 * 1024 && (starts(0x89, 0x50, 0x4e, 0x47) || starts(0xff, 0xd8, 0xff));
+};
+
+/** The size of a request without the pictures pasted into a note, so the rest can be held small. */
+function sizeWithoutPictures(body: Buffer | null): number {
+  if (!body) return 0;
+  try {
+    const parsed = JSON.parse(body.toString('utf8')) as { images?: Array<{ data?: unknown }> };
+    if (!Array.isArray(parsed.images) || parsed.images.length > 4) return body.length;
+    const images = parsed.images.map((i) => (isSmallPicture(i.data) ? { ...i, data: '' } : i));
+    return Buffer.byteLength(JSON.stringify({ ...parsed, images }));
+  } catch {
+    return body.length;
+  }
 }
 
 /** Records every request the page makes (including iframes and workers it spawns). */
@@ -48,7 +68,7 @@ export function watchRequests(page: Page): SeenRequest[] {
     seen.push({
       method: request.method(),
       url: request.url(),
-      bytes: request.postDataBuffer()?.length ?? 0,
+      bytes: sizeWithoutPictures(request.postDataBuffer()),
       contentType: request.headers()['content-type'] ?? '',
     }),
   );
@@ -236,4 +256,51 @@ export async function selectParagraph(page: Page, prefix: string) {
     )
     .toBe(true);
   await page.mouse.click(point!.x, point!.y, { clickCount: 3 });
+}
+
+/**
+ * Pastes a picture drawn in the page into the focused field, as the browser would. `noise` makes one
+ * that hardly compresses, like a photo.
+ */
+export async function pastePicture(
+  page: Page,
+  { width, height, noise = false, type = 'image/png', text = '' }: PastedPicture,
+) {
+  await page.evaluate(
+    async ({ width, height, noise, type, text }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#1b5fb4';
+      context.fillRect(0, 0, width, height);
+      if (noise) {
+        const pixels = context.getImageData(0, 0, width, height);
+        // Blocks of a few pixels, so that shrinking does not simply average it away.
+        for (let i = 0; i < pixels.data.length; i += 4) {
+          const x = ((i / 4) % width) >> 2;
+          const y = Math.floor(i / 4 / width) >> 2;
+          pixels.data[i] = ((x * 73) ^ (y * 151)) & 255;
+          pixels.data[i + 1] = ((x * 199) ^ (y * 37)) & 255;
+        }
+        context.putImageData(pixels, 0, 0);
+      }
+      const drawn = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      const clipboardData = new DataTransfer();
+      if (text) clipboardData.setData('text/plain', text);
+      clipboardData.items.add(new File([drawn], 'image.png', { type }));
+      document.activeElement!.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+      );
+    },
+    { width, height, noise, type, text },
+  );
+}
+
+export interface PastedPicture {
+  width: number;
+  height: number;
+  noise?: boolean;
+  type?: string;
+  text?: string;
 }

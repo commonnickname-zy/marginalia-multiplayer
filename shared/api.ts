@@ -131,6 +131,8 @@ export interface LibraryExport {
         id: string;
         authorId: string;
         body: string;
+        /** Which pictures it has. Like covers, the pictures themselves are not in the export. */
+        images?: Array<ImageDto & { type: string; bytes: number }>;
         createdAt: string;
         updatedAt: string;
         version: number;
@@ -144,6 +146,32 @@ export interface LibraryExport {
 export const exportFilename = (now: Date): string =>
   `marginalia-export-${now.toISOString().slice(0, 10)}.json`;
 
+/** A picture in a note or reply. Its bytes are at `imagePath(id)`, for members only. */
+export interface ImageDto {
+  id: string;
+  width: number;
+  height: number;
+}
+
+/** A new picture, inside the request that saves its comment, so that neither is saved alone. */
+export interface ImageUpload {
+  id: string;
+  type: string;
+  /** Base64. */
+  data: string;
+}
+
+export const imagePath = (imageId: string): string => `/api/images/${encodeURIComponent(imageId)}`;
+
+/** Limits on pictures in notes. The browser redraws what is pasted until it fits. */
+export const NOTE_IMAGE = {
+  types: ['image/png', 'image/jpeg'],
+  maxBytes: 100 * 1024,
+  /** Either side, in pixels: a small file can still unpack to a huge picture. */
+  maxSide: 4096,
+  maxPerComment: 4,
+} as const;
+
 /** One note or reply. A deleted comment keeps its place in the thread but has no text. */
 export interface CommentDto {
   id: string;
@@ -151,8 +179,10 @@ export interface CommentDto {
   pseudonym: string;
   /** The writer's chosen colour, as in `MemberDto`. */
   color?: string;
-  /** Plain text only; never render as HTML. Empty when `deleted`. */
+  /** Plain text only; never render as HTML. Empty when `deleted`, and may be beside pictures. */
   body: string;
+  /** In order. Absent when there are none. */
+  images?: ImageDto[];
   createdAt: string;
   updatedAt: string;
   /** Bumped by every edit; an edit must quote the version it started from. */
@@ -186,6 +216,7 @@ export interface CreateAnnotationRequest {
   prefix?: string;
   suffix?: string;
   body: string;
+  images?: ImageUpload[];
 }
 
 export interface CreateAnnotationResponse {
@@ -197,6 +228,7 @@ export interface CreateAnnotationResponse {
 export interface CreateCommentRequest {
   id: string;
   body: string;
+  images?: ImageUpload[];
 }
 
 export interface CommentResponse {
@@ -207,6 +239,8 @@ export interface CommentResponse {
 
 export interface EditCommentRequest {
   body: string;
+  /** All the pictures it should have now: new ones, and those to keep by id. Absent: no change. */
+  images?: Array<ImageUpload | { id: string }>;
   /** The `version` the edit started from. */
   version: number;
 }
@@ -357,10 +391,10 @@ function parseId(value: unknown, name: string): Parsed<string> {
 }
 
 /** Note text keeps its line breaks, but control and bidirectional-override characters are refused. */
-function parseNoteBody(value: unknown): Parsed<string> {
+function parseNoteBody(value: unknown, hasImages: boolean): Parsed<string> {
   if (typeof value !== 'string') return fail('The note must be plain text.');
   const text = value.normalize('NFC').replace(/\r\n?/g, '\n').trim();
-  if (text.length === 0) return fail('Write something first.');
+  if (text.length === 0 && !hasImages) return fail('Write something first.');
   if (/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(text.replace(/[\n\t]/g, ''))) {
     return fail('The note must be plain text.');
   }
@@ -368,6 +402,48 @@ function parseNoteBody(value: unknown): Parsed<string> {
     return fail(`Keep it under ${LIMITS.noteBodyMax} characters.`);
   }
   return { ok: true, value: text };
+}
+
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const IMAGE_DATA_MAX = Math.ceil(NOTE_IMAGE.maxBytes / 3) * 4;
+
+/** Checks the shape only; what the data really is, the server finds out from its bytes. */
+function parseImages(value: unknown): Parsed<Array<ImageUpload | { id: string }>> {
+  if (value === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(value)) return fail('images must be a list.');
+  if (value.length > NOTE_IMAGE.maxPerComment) {
+    return fail(`At most ${NOTE_IMAGE.maxPerComment} pictures fit in one note.`);
+  }
+  const images: Array<ImageUpload | { id: string }> = [];
+  for (const item of value as unknown[]) {
+    if (!isRecord(item)) return fail('A picture must be an object.');
+    const id = parseId(item['id'], 'The id of a picture');
+    if (!id.ok) return id;
+    if (images.some((image) => image.id === id.value)) return fail('A picture is there twice.');
+    const { type, data } = item;
+    if (data === undefined) {
+      images.push({ id: id.value });
+      continue;
+    }
+    if (typeof type !== 'string' || !(NOTE_IMAGE.types as readonly string[]).includes(type)) {
+      return fail('A picture must be a PNG or a JPEG.');
+    }
+    if (typeof data !== 'string' || data.length > IMAGE_DATA_MAX || !BASE64_PATTERN.test(data)) {
+      return fail(`A picture must be base64, of at most ${NOTE_IMAGE.maxBytes / 1024} KB.`);
+    }
+    images.push({ id: id.value, type, data });
+  }
+  return { ok: true, value: images };
+}
+
+/** For a new comment, which has no pictures to keep. */
+function parseNewImages(value: unknown): Parsed<ImageUpload[]> {
+  const images = parseImages(value);
+  if (!images.ok) return images;
+  const uploads = images.value.filter((image) => 'data' in image);
+  return uploads.length === images.value.length
+    ? { ok: true, value: uploads }
+    : fail('A new picture needs its data.');
 }
 
 function parseContext(value: unknown, name: string): Parsed<string | undefined> {
@@ -402,7 +478,9 @@ export function parseCreateAnnotationRequest(body: unknown): Parsed<CreateAnnota
   if (!prefix.ok) return prefix;
   const suffix = parseContext(body['suffix'], 'suffix');
   if (!suffix.ok) return suffix;
-  const text = parseNoteBody(body['body']);
+  const images = parseNewImages(body['images']);
+  if (!images.ok) return images;
+  const text = parseNoteBody(body['body'], images.value.length > 0);
   if (!text.ok) return text;
 
   return {
@@ -415,6 +493,7 @@ export function parseCreateAnnotationRequest(body: unknown): Parsed<CreateAnnota
       ...(prefix.value ? { prefix: prefix.value } : {}),
       ...(suffix.value ? { suffix: suffix.value } : {}),
       body: text.value,
+      images: images.value,
     },
   };
 }
@@ -423,9 +502,11 @@ export function parseCreateCommentRequest(body: unknown): Parsed<CreateCommentRe
   if (!isRecord(body)) return fail('Expected a JSON object.');
   const id = parseId(body['id'], 'id');
   if (!id.ok) return id;
-  const text = parseNoteBody(body['body']);
+  const images = parseNewImages(body['images']);
+  if (!images.ok) return images;
+  const text = parseNoteBody(body['body'], images.value.length > 0);
   if (!text.ok) return text;
-  return { ok: true, value: { id: id.value, body: text.value } };
+  return { ok: true, value: { id: id.value, body: text.value, images: images.value } };
 }
 
 export function parseEditCommentRequest(body: unknown): Parsed<EditCommentRequest> {
@@ -434,9 +515,18 @@ export function parseEditCommentRequest(body: unknown): Parsed<EditCommentReques
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
     return fail('version must be a positive whole number.');
   }
-  const text = parseNoteBody(body['body']);
+  const images = parseImages(body['images']);
+  if (!images.ok) return images;
+  const text = parseNoteBody(body['body'], images.value.length > 0);
   if (!text.ok) return text;
-  return { ok: true, value: { body: text.value, version } };
+  return {
+    ok: true,
+    value: {
+      body: text.value,
+      version,
+      ...(body['images'] === undefined ? {} : { images: images.value }),
+    },
+  };
 }
 
 /** Path parameters are matched with a loose pattern in the router; this is the strict check. */

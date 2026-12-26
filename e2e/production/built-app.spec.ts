@@ -8,6 +8,7 @@ import {
   epubLeaks,
   importFixture,
   openHostileBook,
+  pastePicture,
   renderedText,
   selectParagraph,
   setReader,
@@ -127,6 +128,8 @@ test.describe('the app under its production policy', () => {
     await page.getByRole('button', { name: 'Add note' }).click();
     const composer = page.getByRole('dialog', { name: 'New note' });
     await composer.getByRole('textbox', { name: 'Your note' }).fill('Why a single lantern?');
+    await pastePicture(page, { width: 200, height: 100 });
+    await expect(composer.getByRole('img', { name: 'Picture 1' })).toBeVisible();
     await composer.getByRole('button', { name: 'Post to group' }).click();
     await expect(composer).toHaveCount(0);
     await expect(
@@ -147,6 +150,10 @@ test.describe('the app under its production policy', () => {
     await expect(preview).toBeVisible();
     await preview.click();
     const thread = friend.getByRole('dialog', { name: 'Note thread' });
+    const picture = thread.getByRole('img', { name: /^Picture from/ });
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBe(200);
     await thread.getByRole('textbox', { name: 'Reply' }).fill('Because it never goes out.');
     await thread.getByRole('button', { name: 'Post reply' }).click();
     await expect(thread.getByText('Because it never goes out.')).toBeVisible();

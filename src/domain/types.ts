@@ -76,11 +76,23 @@ export interface LocalBook {
   author?: string;
 }
 
+/**
+ * A picture in a note. With `blob` the bytes are on this device (just pasted, or in a private note);
+ * without, the server has them.
+ */
+export interface NoteImage {
+  id: string;
+  width: number;
+  height: number;
+  blob?: Blob;
+}
+
 /** A reply inside a local-only thread. `body` is plain text. */
 export interface LocalReply {
   id: string;
   pseudonym: string;
   body: string;
+  images?: NoteImage[];
   createdAt: IsoTimestamp;
 }
 
@@ -95,6 +107,7 @@ export interface LocalNote {
   pseudonym: string;
   /** Plain text of the root note. */
   body: string;
+  images?: NoteImage[];
   createdAt: IsoTimestamp;
   replies: LocalReply[];
 }

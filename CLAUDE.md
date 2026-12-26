@@ -19,7 +19,7 @@ Stages 0 to 6.5 are built. **Stage 7 (first Cloudflare deployment) has not start
 
 ## Invariants
 
-- **EPUB bytes never leave the browser.** The server holds library metadata, notes with their deliberately shared quotations, and one small redrawn cover picture per book. The e2e `epubLeaks` helper audits this; if a new request type is needed, extend its allow-list narrowly.
+- **EPUB bytes never leave the browser.** The server holds library metadata, notes with their deliberately shared quotations and pasted pictures (redrawn by the browser, at most 100 KB each), and one small redrawn cover picture per book. The e2e `epubLeaks` helper audits this; if a new request type is needed, extend its allow-list narrowly.
 - A book is identified by the SHA-256 of the whole file, computed in the browser. No fuzzy edition matching.
 - Passages are anchored by EPUB CFI ranges. Pixel positions are measured from the currently rendered range and never stored. An anchor that does not resolve is reported, not placed somewhere wrong.
 - Reading position, typography, EPUB files and private notes stay on the device. Private notes are shared only through the explicit Publish action. Search terms are never sent.

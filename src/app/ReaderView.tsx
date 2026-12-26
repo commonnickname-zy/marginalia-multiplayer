@@ -18,7 +18,7 @@ import { ReaderSettings } from '../components/ReaderSettings';
 import { OverviewStrip } from '../overview/OverviewStrip';
 import { SearchPanel } from '../components/SearchPanel';
 import { useSearch } from '../search/useSearch';
-import type { ShelfBook } from '../domain/types';
+import type { NoteImage, ShelfBook } from '../domain/types';
 import type { PreferencesRepository } from '../library/repositories';
 import { usePersistedReading } from '../library/usePersistedReading';
 import type { ChapterColors, ReaderAdapter } from '../reader/ReaderAdapter';
@@ -87,10 +87,11 @@ export function ReaderView({
   async function addNote(
     selection: Parameters<typeof notes.addNote>[0],
     body: string,
+    images: NoteImage[],
     destination: NoteDestination,
   ): Promise<string> {
-    if (destination === 'group') return shared.addNote(selection, body);
-    return (await notes.addNote(selection, body)).id;
+    if (destination === 'group') return shared.addNote(selection, body, images);
+    return (await notes.addNote(selection, body, images)).id;
   }
 
   async function publishPrivateNotes() {
@@ -190,14 +191,14 @@ export function ReaderView({
           writable={shared.writable}
           isOwner={me.member.role === 'owner'}
           onAddNote={addNote}
-          onReply={(thread, body) =>
+          onReply={(thread, body, images) =>
             thread.source === 'shared'
-              ? shared.addReply(thread.id, body)
-              : notes.addReply(thread.id, body)
+              ? shared.addReply(thread.id, body, images)
+              : notes.addReply(thread.id, body, images)
           }
-          onEdit={async (_thread, comment, body) => {
+          onEdit={async (_thread, comment, body, images) => {
             if (comment.version === null) throw new Error('Private notes cannot be edited.');
-            await shared.editComment(comment.id, comment.version, body);
+            await shared.editComment(comment.id, comment.version, body, images);
           }}
           onDelete={(_thread, comment) => shared.removeComment(comment.id)}
         />

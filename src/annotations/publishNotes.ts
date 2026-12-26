@@ -1,5 +1,6 @@
 import { isApiError, type ApiClient } from '../api/client';
 import type { LocalNote } from '../domain/types';
+import { newImagesForServer } from './images';
 import { passageForServer } from './passage';
 
 export interface PublishOutcome {
@@ -34,9 +35,14 @@ export async function publishNotes(
         commentId: crypto.randomUUID(),
         ...passageForServer(note),
         body: note.body,
+        ...(await newImagesForServer(note.images)),
       });
       for (const reply of note.replies) {
-        await api.addComment(note.id, { id: reply.id, body: reply.body });
+        await api.addComment(note.id, {
+          id: reply.id,
+          body: reply.body,
+          ...(await newImagesForServer(reply.images)),
+        });
       }
       await removeLocal(note.id);
       published += 1;

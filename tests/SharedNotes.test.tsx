@@ -213,6 +213,7 @@ describe('shared notes in the reader', () => {
     expect(shared.api.editComment).toHaveBeenCalledWith('t1-root', {
       body: 'Second thoughts',
       version: 1,
+      images: [],
     });
     expect(shared.server.annotations[0]!.comments[0]).toMatchObject({
       body: 'Second thoughts',

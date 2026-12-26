@@ -1,11 +1,20 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
+import { NOTE_IMAGE } from '../../shared/api';
 import { useAuthorStyle } from '../annotations/authorColors';
-import { leadComment, type NoteThread, type ThreadComment } from '../annotations/threads';
+import { picturesIn, preparePicture } from '../annotations/images';
+import {
+  leadComment,
+  summaryOf,
+  type NoteThread,
+  type ThreadComment,
+} from '../annotations/threads';
 import { MAX_NOTE_LENGTH } from '../annotations/useNotes';
+import type { NoteImage } from '../domain/types';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import { AuthorName } from './AuthorName';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
+import { NotePicture, PictureThumbnail } from './NotePicture';
 import { closeIcon, deleteIcon, editIcon, postIcon, privateIcon, saveIcon } from './icons';
 
 const formatTime = (iso: string) =>
@@ -31,13 +40,14 @@ function PanelHeader({ title, onClose }: PanelHeaderProps) {
 interface SubmitAction {
   label: string;
   icon: ReactNode;
-  run: (body: string) => Promise<void>;
+  run: (body: string, images: NoteImage[]) => Promise<void>;
 }
 
 interface BodyFormProps {
   label: string;
   submit: SubmitAction;
   initialBody?: string;
+  initialImages?: NoteImage[];
   /** A second way to submit the same text, for example saving privately instead of posting. */
   secondary?: SubmitAction;
   /** Disables the main button without disabling the second one. */
@@ -46,19 +56,49 @@ interface BodyFormProps {
   autoFocus?: boolean;
 }
 
-/** A textarea form that keeps its draft and shows the error if saving fails. */
+const NO_IMAGES: NoteImage[] = [];
+
+/** A form for text and pasted pictures. It keeps its draft and shows the error if saving fails. */
 function BodyForm(props: BodyFormProps) {
   const { label, submit, initialBody = '', secondary, submitDisabled } = props;
+  const initialImages = props.initialImages ?? NO_IMAGES;
   const [body, setBody] = useState(initialBody);
+  const [images, setImages] = useState(initialImages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(action: (text: string) => Promise<void>) {
+  async function addPictures(files: File[]) {
     setBusy(true);
     setError(null);
     try {
-      await action(body);
+      if (images.length + files.length > NOTE_IMAGE.maxPerComment) {
+        throw new Error(`At most ${NOTE_IMAGE.maxPerComment} pictures fit in one note.`);
+      }
+      for (const file of files) {
+        const picture = await preparePicture(file);
+        setImages((current) => [...current, picture]);
+      }
+    } catch (cause) {
+      setError(messageOf(cause, 'The picture could not be added.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onPaste(event: ClipboardEvent) {
+    const files = picturesIn(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    if (!busy) void addPictures(files);
+  }
+
+  async function run(action: SubmitAction['run']) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action(body, images);
       setBody(initialBody);
+      setImages(initialImages);
     } catch (cause) {
       setError(messageOf(cause, 'Could not save.'));
     } finally {
@@ -66,7 +106,7 @@ function BodyForm(props: BodyFormProps) {
     }
   }
 
-  const empty = body.trim() === '';
+  const empty = body.trim() === '' && images.length === 0;
   return (
     <form
       className="panel__form"
@@ -81,10 +121,28 @@ function BodyForm(props: BodyFormProps) {
           value={body}
           maxLength={MAX_NOTE_LENGTH}
           rows={3}
+          placeholder="Pictures can be pasted here too"
           autoFocus={props.autoFocus ?? false}
           onChange={(event) => setBody(event.target.value)}
+          onPaste={onPaste}
         />
       </label>
+      {images.length > 0 && (
+        <ul className="draft-pictures" aria-label="Pictures to go with it">
+          {images.map((image, index) => (
+            <li key={image.id}>
+              <PictureThumbnail image={image} alt={`Picture ${index + 1}`} />
+              <IconButton
+                icon={closeIcon}
+                label={`Remove picture ${index + 1}`}
+                data-tooltip="Remove"
+                disabled={busy}
+                onClick={() => setImages((current) => current.filter((i) => i !== image))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       {error && (
         <p role="alert" className="alert">
           {error}
@@ -118,7 +176,7 @@ export interface NoteComposerProps {
   selection: ReaderSelection;
   /** False while the server cannot be reached: posting to the group is unavailable. */
   writable: boolean;
-  onSave: (body: string, destination: NoteDestination) => Promise<void>;
+  onSave: (body: string, images: NoteImage[], destination: NoteDestination) => Promise<void>;
   onClose: () => void;
 }
 
@@ -138,12 +196,16 @@ export function NoteComposer({ selection, writable, onSave, onClose }: NoteCompo
       )}
       <BodyForm
         label="Your note"
-        submit={{ label: 'Post to group', icon: postIcon, run: (body) => onSave(body, 'group') }}
+        submit={{
+          label: 'Post to group',
+          icon: postIcon,
+          run: (body, images) => onSave(body, images, 'group'),
+        }}
         submitDisabled={!writable}
         secondary={{
           label: 'Save privately',
           icon: privateIcon,
-          run: (body) => onSave(body, 'private'),
+          run: (body, images) => onSave(body, images, 'private'),
         }}
       />
     </>
@@ -156,7 +218,7 @@ interface CommentItemProps {
   canDelete: boolean;
   /** Deleting this one would remove the whole thread. */
   isLastLive: boolean;
-  onEdit: (body: string) => Promise<void>;
+  onEdit: (body: string, images: NoteImage[]) => Promise<void>;
   onDelete: () => Promise<void>;
 }
 
@@ -232,22 +294,27 @@ function CommentItem({
           submit={{
             label: 'Save changes',
             icon: saveIcon,
-            run: async (body) => {
-              await onEdit(body);
+            run: async (body, images) => {
+              await onEdit(body, images);
               setMode('view');
             },
           }}
           initialBody={comment.body}
+          initialImages={comment.images ?? NO_IMAGES}
           autoFocus
           onCancel={() => setMode('view')}
         />
       ) : (
         <>
-          <p className="thread__body">{comment.body}</p>
+          {comment.body && <p className="thread__body">{comment.body}</p>}
+          {comment.images?.map((image) => (
+            <NotePicture key={image.id} image={image} alt={`Picture from ${comment.pseudonym}`} />
+          ))}
           {mode === 'confirm' && (
             <div role="group" aria-label="Confirm deletion" className="thread__confirm">
               <p>
-                {verb} this comment? Its text is erased for everyone.
+                {verb} this comment? {comment.images ? 'Its text and pictures are' : 'Its text is'}{' '}
+                erased for everyone.
                 {isLastLive && ' It is the last one, so the whole note goes too.'}
               </p>
               {error && (
@@ -277,8 +344,8 @@ export interface ThreadPanelProps {
   writable: boolean;
   /** The library owner may remove anyone's comment. */
   isOwner: boolean;
-  onReply: (body: string) => Promise<void>;
-  onEdit: (comment: ThreadComment, body: string) => Promise<void>;
+  onReply: (body: string, images: NoteImage[]) => Promise<void>;
+  onEdit: (comment: ThreadComment, body: string, images: NoteImage[]) => Promise<void>;
   onDelete: (comment: ThreadComment) => Promise<void>;
   onClose: () => void;
 }
@@ -315,7 +382,7 @@ export function ThreadPanel({
             canEdit={shared && writable && comment.mine}
             canDelete={shared && writable && (comment.mine || isOwner)}
             isLastLive={liveCount === 1}
-            onEdit={(body) => onEdit(comment, body)}
+            onEdit={(body, images) => onEdit(comment, body, images)}
             onDelete={() => onDelete(comment)}
           />
         ))}
@@ -352,7 +419,7 @@ export function StackPanel({ threads, onChoose, onClose }: StackPanelProps) {
                 onClick={() => onChoose(thread.id)}
               >
                 <strong>{lead && <AuthorName author={lead} />}</strong>{' '}
-                <span>{lead?.deleted ? 'Comment deleted' : lead?.body}</span>
+                <span>{lead && summaryOf(lead)}</span>
               </button>
             </li>
           );

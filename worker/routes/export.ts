@@ -52,6 +52,15 @@ interface CommentRow {
   deleted_at: string | null;
 }
 
+interface ImageRow {
+  id: string;
+  comment_id: string;
+  type: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
 interface ThumbnailRow {
   book_id: string;
   bytes: number;
@@ -71,8 +80,8 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
   await consume(env, clock, LIMITS.export, principal.memberId);
   const libraryId = principal.libraryId;
 
-  const [library, members, books, annotations, comments, thumbnails] = await env.DB.batch<
-    LibraryRow | MemberRow | BookRow | AnnotationRow | CommentRow | ThumbnailRow
+  const [library, members, books, annotations, comments, thumbnails, images] = await env.DB.batch<
+    LibraryRow | MemberRow | BookRow | AnnotationRow | CommentRow | ThumbnailRow | ImageRow
   >([
     env.DB.prepare('SELECT id, name, created_at FROM library WHERE id = ?1').bind(libraryId),
     env.DB.prepare(
@@ -101,6 +110,14 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
       `SELECT t.book_id, length(t.data) AS bytes, t.added_by, t.created_at
          FROM book_thumbnail t JOIN book b ON b.id = t.book_id WHERE b.library_id = ?1`,
     ).bind(libraryId),
+    env.DB.prepare(
+      `SELECT i.id, i.comment_id, i.type, i.width, i.height, length(i.data) AS bytes
+         FROM comment_image i
+         JOIN comment c ON c.id = i.comment_id
+         JOIN annotation a ON a.id = c.annotation_id
+         JOIN book b ON b.id = a.book_id
+        WHERE b.library_id = ?1 AND a.deleted_at IS NULL ORDER BY i.position`,
+    ).bind(libraryId),
   ]);
   const thumbnailByBook = new Map(
     ((thumbnails?.results ?? []) as ThumbnailRow[]).map((row) => [
@@ -108,6 +125,11 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
       { bytes: row.bytes, addedBy: row.added_by, addedAt: row.created_at },
     ]),
   );
+
+  const imagesByComment = new Map<string, Array<Omit<ImageRow, 'comment_id'>>>();
+  for (const { comment_id, ...row } of (images?.results ?? []) as ImageRow[]) {
+    imagesByComment.set(comment_id, [...(imagesByComment.get(comment_id) ?? []), row]);
+  }
 
   const libraryRow = (library?.results as LibraryRow[] | undefined)?.[0];
   const commentsByAnnotation = new Map<string, ExportedAnnotation['comments']>();
@@ -117,6 +139,7 @@ export async function exportLibrary(request: Request, env: Env, clock: Clock): P
       id: row.id,
       authorId: row.author_id,
       body: row.deleted_at ? '' : row.body,
+      ...(imagesByComment.has(row.id) ? { images: imagesByComment.get(row.id)! } : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       version: row.version,

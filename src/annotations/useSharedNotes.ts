@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnnotationDto, CommentDto } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
+import type { NoteImage } from '../domain/types';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
+import { imagesForServer, newImagesForServer } from './images';
 import { passageForServer } from './passage';
 import { cleanBody } from './useNotes';
 
@@ -22,9 +24,15 @@ export interface UseSharedNotes {
   writable: boolean;
   refresh: () => Promise<void>;
   /** Resolves to the new thread's id. Rejects (keeping the writer's draft) if it was not saved. */
-  addNote: (selection: ReaderSelection, body: string) => Promise<string>;
-  addReply: (annotationId: string, body: string) => Promise<void>;
-  editComment: (commentId: string, version: number, body: string) => Promise<void>;
+  addNote: (selection: ReaderSelection, body: string, images?: NoteImage[]) => Promise<string>;
+  addReply: (annotationId: string, body: string, images?: NoteImage[]) => Promise<void>;
+  /** `images` are all the pictures the comment should have now. */
+  editComment: (
+    commentId: string,
+    version: number,
+    body: string,
+    images?: NoteImage[],
+  ) => Promise<void>;
   removeComment: (commentId: string) => Promise<void>;
 }
 
@@ -135,8 +143,9 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
   );
 
   const addNote = useCallback(
-    async (selection: ReaderSelection, text: string) => {
-      const body = cleanBody(text);
+    async (selection: ReaderSelection, text: string, images: NoteImage[] = []) => {
+      const body = cleanBody(text, images);
+      const pictures = await newImagesForServer(images);
       const id = crypto.randomUUID();
       await write(
         () =>
@@ -145,6 +154,7 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
             commentId: crypto.randomUUID(),
             ...passageForServer(selection),
             body,
+            ...pictures,
           }),
         ({ annotation }) =>
           setAnnotations((current) => [
@@ -158,10 +168,11 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
   );
 
   const addReply = useCallback(
-    async (annotationId: string, text: string) => {
-      const body = cleanBody(text);
+    async (annotationId: string, text: string, images: NoteImage[] = []) => {
+      const body = cleanBody(text, images);
+      const pictures = await newImagesForServer(images);
       await write(
-        () => api.addComment(annotationId, { id: crypto.randomUUID(), body }),
+        () => api.addComment(annotationId, { id: crypto.randomUUID(), body, ...pictures }),
         ({ comment }) =>
           setAnnotations((current) =>
             current.map((annotation) =>
@@ -177,10 +188,11 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
   );
 
   const editComment = useCallback(
-    async (commentId: string, version: number, text: string) => {
-      const body = cleanBody(text);
+    async (commentId: string, version: number, text: string, images: NoteImage[] = []) => {
+      const body = cleanBody(text, images);
+      const pictures = await imagesForServer(images);
       await write(
-        () => api.editComment(commentId, { body, version }),
+        () => api.editComment(commentId, { body, version, images: pictures }),
         ({ comment }) => setAnnotations((current) => replaceComment(current, comment)),
       );
     },

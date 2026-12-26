@@ -5,11 +5,13 @@ import { layoutPreviews } from '../annotations/layout';
 import {
   leadComment,
   replyCount,
+  summaryOf,
   type NoteThread,
   type ThreadComment,
 } from '../annotations/threads';
 import type { OpenRequest } from '../annotations/useCommentNavigation';
 import { useMarginAnchors } from '../annotations/useMarginAnchors';
+import type { NoteImage } from '../domain/types';
 import type { ReaderAdapter, ReaderSelection } from '../reader/ReaderAdapter';
 import { FloatingPanel } from './FloatingPanel';
 import { NoteComposer, StackPanel, ThreadPanel, type NoteDestination } from './NotePanels';
@@ -49,10 +51,16 @@ export interface MarginNotesProps {
   onAddNote: (
     selection: ReaderSelection,
     body: string,
+    images: NoteImage[],
     destination: NoteDestination,
   ) => Promise<string>;
-  onReply: (thread: NoteThread, body: string) => Promise<void>;
-  onEdit: (thread: NoteThread, comment: ThreadComment, body: string) => Promise<void>;
+  onReply: (thread: NoteThread, body: string, images: NoteImage[]) => Promise<void>;
+  onEdit: (
+    thread: NoteThread,
+    comment: ThreadComment,
+    body: string,
+    images: NoteImage[],
+  ) => Promise<void>;
   onDelete: (thread: NoteThread, comment: ThreadComment) => Promise<void>;
 }
 
@@ -249,9 +257,7 @@ export function MarginNotes({
                   <span className="margin-preview__meta">{meta.join(' · ')}</span>
                 )}
               </span>
-              <span className="margin-preview__body">
-                {lead.deleted ? 'This comment was deleted.' : lead.body}
-              </span>
+              <span className="margin-preview__body">{summaryOf(lead)}</span>
               <span className="margin-preview__number">
                 {numberById.get(thread.id)} of {threads.length}
               </span>
@@ -294,8 +300,8 @@ export function MarginNotes({
               selection={panel.selection}
               writable={writable}
               onClose={close}
-              onSave={async (body, destination) => {
-                const threadId = await onAddNote(panel.selection, body, destination);
+              onSave={async (body, images, destination) => {
+                const threadId = await onAddNote(panel.selection, body, images, destination);
                 adapter?.clearSelection();
                 setFocusThreadId(threadId);
                 openerRef.current = null;
@@ -309,8 +315,8 @@ export function MarginNotes({
               writable={writable}
               isOwner={isOwner}
               onClose={close}
-              onReply={(body) => onReply(openThread, body)}
-              onEdit={(comment, body) => onEdit(openThread, comment, body)}
+              onReply={(body, images) => onReply(openThread, body, images)}
+              onEdit={(comment, body, images) => onEdit(openThread, comment, body, images)}
               onDelete={(comment) => onDelete(openThread, comment)}
             />
           )}

@@ -23,19 +23,27 @@ export interface SeedThread {
  */
 export function fakeSharedServer(me: MeResponse) {
   const server = { annotations: [] as AnnotationDto[], offline: false, tick: 0 };
+  // The real server reads the size from the picture; no test here looks at it.
+  const toImage = ({ id }: { id: string }) => ({ id, width: 40, height: 30 });
   const stamp = () => new Date(Date.UTC(2030, 0, 1, 0, 0, server.tick++)).toISOString();
   const guard = () => {
     if (server.offline) {
       throw new ApiError(0, 'network', 'Could not reach the server. Check your connection.');
     }
   };
-  const comment = (id: string, author: Person, body: string): CommentDto => {
+  const comment = (
+    id: string,
+    author: Person,
+    body: string,
+    images: ReadonlyArray<{ id: string }> = [],
+  ): CommentDto => {
     const at = stamp();
     return {
       id,
       authorId: author.id,
       pseudonym: author.pseudonym,
       body,
+      ...(images.length > 0 ? { images: images.map(toImage) } : {}),
       createdAt: at,
       updatedAt: at,
       version: 1,
@@ -70,7 +78,7 @@ export function fakeSharedServer(me: MeResponse) {
       ...(request.prefix ? { prefix: request.prefix } : {}),
       ...(request.suffix ? { suffix: request.suffix } : {}),
       createdAt: stamp(),
-      comments: [comment(request.commentId, self, request.body)],
+      comments: [comment(request.commentId, self, request.body, request.images)],
     };
     server.annotations.push(annotation);
     return { annotation: structuredClone(annotation), created: true };
@@ -81,7 +89,7 @@ export function fakeSharedServer(me: MeResponse) {
     if (!annotation) throw new ApiError(404, 'not_found', 'Note not found.');
     const existing = annotation.comments.find((c) => c.id === request.id);
     if (existing) return { comment: structuredClone(existing), created: false };
-    const added = comment(request.id, self, request.body);
+    const added = comment(request.id, self, request.body, request.images);
     annotation.comments.push(added);
     return { comment: structuredClone(added), created: true };
   });
@@ -96,6 +104,7 @@ export function fakeSharedServer(me: MeResponse) {
       throw new ApiError(409, 'conflict', 'This comment changed since you loaded it.');
     }
     found.comment.body = request.body;
+    if (request.images) found.comment.images = request.images.map(toImage);
     found.comment.version += 1;
     found.comment.updatedAt = stamp();
     return { comment: structuredClone(found.comment), created: false };

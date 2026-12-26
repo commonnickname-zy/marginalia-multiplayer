@@ -8,6 +8,7 @@ import {
 } from './routes/annotations';
 import { addBook, listBooks } from './routes/books';
 import { exportLibrary } from './routes/export';
+import { getImage } from './routes/images';
 import { createInvitation, createSignInLink, listMembers, revokeMember } from './routes/members';
 import { getLibrary, getMe, logout, redeemInvitation, setColor } from './routes/session';
 import { addThumbnail, getThumbnail } from './routes/thumbnails';
@@ -73,6 +74,11 @@ export const routes: Route[] = [
     method: 'DELETE',
     pattern: new RegExp(`^/api/comments/${UUID}$`),
     handler: (request, env, clock, [id]) => deleteComment(request, env, clock, id ?? ''),
+  },
+  {
+    method: 'GET',
+    pattern: new RegExp(`^/api/images/${UUID}$`),
+    handler: (request, env, clock, [id]) => getImage(request, env, clock, id ?? ''),
   },
   { method: 'POST', pattern: /^\/api\/invitations$/, handler: createInvitation },
   { method: 'GET', pattern: /^\/api\/members$/, handler: listMembers },

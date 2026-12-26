@@ -20,7 +20,7 @@
 
 - Intended scale: one library, fewer than ten trusted participants, multiple books. Keep the data model extensible to more libraries, but do not implement multi-library UI now.
 - The app can be hosted continuously by an inexpensive/static or serverless platform; no friend's computer must stay online.
-- The EPUB and its internal assets stay in the browser. Server data may include book metadata, an EPUB hash, selected quotations/context for shared notes, pseudonyms, and comments.
+- The EPUB and its internal assets stay in the browser. Server data may include book metadata, an EPUB hash, selected quotations/context for shared notes, pseudonyms, comments, and small pictures that members paste into them.
 - No publicly readable shelf, notes, or API. An unguessable invitation is needed for membership; a verified session is needed for normal requests.
 - Pseudonymity means no required real identity. It does **not** promise anonymity from the hosting provider, network, or another person who recognizes someone's writing.
 - The first version requires an internet connection to sync comments, but should allow a previously imported EPUB to be read without the backend.
@@ -97,6 +97,7 @@ Use stable IDs (UUIDs or equivalent) and ISO-8601 timestamps on the wire. Databa
 - **Book:** `id`, `libraryId`, `title`, `author?`, `description?`, `fileSha256`, `addedBy`, `createdAt`. Unique `(libraryId, fileSha256)`; no EPUB bytes on server (a small client-extracted thumbnail per book is allowed from Stage 6.5).
 - **Annotation:** `id`, `bookId`, `createdBy`, `cfiRange`, `quote`, `prefix?`, `suffix?`, `createdAt`, `deletedAt?`. One annotation anchors a **thread** to a passage.
 - **Comment:** `id`, `annotationId`, `authorId`, `parentId?`, `body`, `createdAt`, `updatedAt`, `deletedAt?`. Root note and replies are comments; for MVP a flat reply list or one reply level is sufficient.
+- **CommentImage:** `id`, `commentId`, `position`, `type` (PNG or JPEG), `width`, `height`, `data`. A still picture pasted into a comment: at most four per comment and 100 KB each, redrawn and shrunk by the browser, checked by the server, saved in the same transaction as the comment and erased with it.
 - **LocalBook:** `fileSha256`, `epubBlob`, `importedAt`, plus local title/author metadata. Keyed independently from the server-side Book ID; local mapping uses its fingerprint.
 - **LocalPreferences:** keyed by book fingerprint: `lastLocationCfi`. Never synchronized in MVP.
 - **ReaderPreferences:** keyed by member, and the same for every book: font, font size, text width, line height. Kept on the device; never synchronized in MVP.
@@ -152,7 +153,7 @@ Use cryptographically secure random tokens (e.g., at least 256 bits). Store thei
 - Only the author (or owner for moderation) can edit/delete a comment; the server sets authorship from the session.
 - Render all pseudonyms, quotes, and comments as **plain text**, never untrusted HTML. Keep EPUB scripted content disabled. Assess iframe sandbox and external-resource behavior; EPUB files are untrusted ZIPs containing HTML.
 - Set a restrictive application CSP where feasible, avoid third-party telemetry, and never claim that invite-only access implies end-to-end encryption.
-- Exact EPUB files are private to devices, **but quoted selected text and annotations are intentionally sent to the hosted server**. Make that clear to participants.
+- Exact EPUB files are private to devices, **but quoted selected text, annotations and pictures pasted into them are intentionally sent to the hosted server**. Make that clear to participants.
 
 ## 7. Initial API contract (Stages 4–6)
 
@@ -169,9 +170,10 @@ All responses JSON; consistent `{ error: { code, message } }` shape and meaningf
 | `POST` | `/api/books` | Add metadata and expected file hash; member role permitted |
 | `GET` | `/api/books/:bookId/annotations` | Shared threads and comments for a book |
 | `POST` | `/api/books/:bookId/annotations` | Atomically create anchored annotation + root comment |
-| `POST` | `/api/annotations/:id/comments` | Reply to an existing thread |
+| `POST` | `/api/annotations/:id/comments` | Reply to an existing thread; may carry pictures, like the root comment |
 | `PATCH` | `/api/comments/:id` | Edit own comment; owner moderation optional |
 | `DELETE` | `/api/comments/:id` | Tombstone own comment; preserve thread context |
+| `GET` | `/api/images/:id` | A picture in a note; members of its library only |
 | `POST` | `/api/invitations` | Owner generates a new one-use invitation |
 | `GET` | `/api/members` | Owner: participant overview |
 | `POST` | `/api/members/:id/revoke` | Owner revokes a member/sessions |

@@ -147,8 +147,9 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
 
       <h3>Back up the library</h3>
       <p className="muted">
-        Downloads a JSON file with members, book details and every shared note and reply. It never
-        contains EPUB files, invitation links or sign-in secrets.
+        Downloads a JSON file with members, book details and every shared note and reply. Pictures
+        in notes are listed but not included. It never contains EPUB files, invitation links or
+        sign-in secrets.
       </p>
       <IconButton
         icon={downloadIcon}

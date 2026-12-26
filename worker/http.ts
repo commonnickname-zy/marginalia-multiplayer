@@ -1,4 +1,4 @@
-import type { ApiErrorBody, ApiErrorCode } from '../shared/api';
+import { NOTE_IMAGE, type ApiErrorBody, type ApiErrorCode } from '../shared/api';
 
 export interface Env {
   DB: D1Database;
@@ -59,8 +59,12 @@ export function errorResponse(error: HttpError): Response {
 }
 
 const MAX_BODY_BYTES = 4096;
-/** For notes: up to 4000 characters of body plus a quote, at up to four bytes per character. */
-export const NOTE_BODY_BYTES = 65536;
+/**
+ * For notes: up to 4000 characters of body plus a quote, at up to four bytes per character, and the
+ * pictures, which base64 makes a third longer.
+ */
+export const NOTE_BODY_BYTES =
+  65536 + NOTE_IMAGE.maxPerComment * Math.ceil(NOTE_IMAGE.maxBytes / 3) * 4;
 
 /** Reads a small JSON body. Bodies must be declared as JSON, which a cross-site form cannot send. */
 export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES): Promise<unknown> {

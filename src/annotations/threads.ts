@@ -1,12 +1,13 @@
 import type { AnnotationDto, CommentDto } from '../../shared/api';
-import type { LocalNote } from '../domain/types';
+import type { LocalNote, LocalReply, NoteImage } from '../domain/types';
 import type { Author } from './authorColors';
 
 /** One note or reply as the margin and the thread panel show it. */
 export interface ThreadComment extends Author {
   id: string;
-  /** Plain text only; empty when `deleted`. */
+  /** Plain text only; empty when `deleted`, and may be when there are pictures. */
   body: string;
+  images?: NoteImage[];
   createdAt: string;
   edited: boolean;
   deleted: boolean;
@@ -33,6 +34,7 @@ const fromComment = (comment: CommentDto, memberId: string): ThreadComment => ({
   pseudonym: comment.pseudonym,
   color: comment.color ?? null,
   body: comment.body,
+  ...(comment.images ? { images: comment.images } : {}),
   createdAt: comment.createdAt,
   edited: comment.version > 1 && !comment.deleted,
   deleted: comment.deleted,
@@ -60,12 +62,13 @@ export function sharedToThreads(annotations: AnnotationDto[], memberId: string):
 /** Private notes are always the signed-in member's own. */
 export function privateToThreads(notes: LocalNote[], memberId: string): NoteThread[] {
   return notes.map((note) => {
-    const comment = (id: string, pseudonym: string, body: string, createdAt: string) => ({
+    const comment = ({ id, pseudonym, body, images, createdAt }: LocalNote | LocalReply) => ({
       id,
       authorKey: memberId,
       pseudonym,
       color: null, // AuthorColorsProvider knows the member's own
       body,
+      ...(images ? { images } : {}),
       createdAt,
       edited: false,
       deleted: false,
@@ -81,10 +84,7 @@ export function privateToThreads(notes: LocalNote[], memberId: string): NoteThre
       pseudonym: note.pseudonym,
       color: null,
       createdAt: note.createdAt,
-      comments: [
-        comment(note.id, note.pseudonym, note.body, note.createdAt),
-        ...note.replies.map((r) => comment(r.id, r.pseudonym, r.body, r.createdAt)),
-      ],
+      comments: [comment(note), ...note.replies.map(comment)],
     };
   });
 }
@@ -104,6 +104,12 @@ export function mergeThreads(shared: NoteThread[], priv: NoteThread[]): NoteThre
 /** The comment a preview speaks for: the root note, or the first live comment if it was deleted. */
 export const leadComment = (thread: NoteThread): ThreadComment | undefined =>
   thread.comments.find((comment) => !comment.deleted) ?? thread.comments[0];
+
+/** One line for a comment where its pictures are not shown. */
+export function summaryOf({ deleted, body, images = [] }: ThreadComment): string {
+  if (deleted) return 'This comment was deleted.';
+  return body || (images.length === 1 ? 'Picture' : `${images.length} pictures`);
+}
 
 /** Live replies, not counting the comment the preview shows. */
 export const replyCount = (thread: NoteThread): number =>

@@ -9,7 +9,7 @@ One Cloudflare Worker named `shared-marginalia` (see `wrangler.toml`) that does 
 - serves the built app (`dist/`) as static assets, and
 - answers `/api/*` requests, storing data in one D1 database (Cloudflare's SQLite).
 
-The server stores pseudonyms, hashed invitation and session tokens, book metadata (title, author, SHA-256), shared notes (including quotations you chose to share) and comments. It never stores EPUB files. Reading position, typography and your EPUB copies stay in each reader's browser.
+The server stores pseudonyms, hashed invitation and session tokens, book metadata (title, author, SHA-256), shared notes (including quotations you chose to share), comments and the pictures pasted into them. It never stores EPUB files. Reading position, typography and your EPUB copies stay in each reader's browser.
 
 Same origin matters: the session cookie is `__Host-session` (Secure, HttpOnly, SameSite=Strict), which browsers only accept over HTTPS with no cross-site setup. Do not put the app and the API on different addresses.
 

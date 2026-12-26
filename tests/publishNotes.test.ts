@@ -32,6 +32,32 @@ function setup() {
 }
 
 describe('publishNotes', () => {
+  it('sends the pictures of a note and of its replies along with them', async () => {
+    const { api, remove } = setup();
+    const image = (id: string, text: string) => ({
+      id,
+      width: 4,
+      height: 3,
+      blob: new Blob([text], { type: 'image/png' }),
+    });
+    const reply = { id: 'r1', pseudonym: 'Me', body: '', createdAt: '2030-01-01T00:00:00.000Z' };
+    const withPictures = note('n1', {
+      images: [image('i1', 'one'), image('i2', 'two')],
+      replies: [{ ...reply, images: [image('i3', 'three')] }],
+    });
+    await publishNotes(api, 'book-1', [withPictures], remove);
+    const upload = (id: string, text: string) => ({ id, type: 'image/png', data: btoa(text) });
+    expect(api.createAnnotation.mock.calls[0]![1].images).toEqual([
+      upload('i1', 'one'),
+      upload('i2', 'two'),
+    ]);
+    expect(api.addComment).toHaveBeenCalledWith('n1', {
+      id: 'r1',
+      body: '',
+      images: [upload('i3', 'three')],
+    });
+  });
+
   it('sends each note and its replies under their local ids, then removes the local copy', async () => {
     const { api, remove, removed } = setup();
     const withReplies = note('n1', {

@@ -6,7 +6,7 @@ A private, desktop-first EPUB reading room for a small group of friends. Each re
 
 Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this browser's IndexedDB, opened, and its metadata (title, author, hash) is added to the shared shelf. Read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview, as wide as its text needs, sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread. Your reading position is stored per book in this browser, keyed by the file's SHA-256. "Reader settings" in the header sets the font, text size, text width (up to the whole reading area) and line spacing, for all books; they are stored in this browser per member, as is the width of the notes column (drag the line between the text and the notes, or focus it and use the arrow keys; double-click resets it). The fonts are built into the app (`src/reader/fontFaces.ts`, open licences), so nothing is fetched from elsewhere.
 
-**EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256), a small cover picture per book, members, and the notes and replies people deliberately post to the group (including the quoted passage). The picture is redrawn in the browser from the book's own cover, and is greyed out for members without the book. If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the API is unreachable, also when the app is opened, the member last signed in on this device still gets the shelf as last seen here, and books held here still open. (The app itself must load: there is no service worker, so a reload with no connection at all does not work.)
+**EPUB files are never uploaded or served.** The server stores only library metadata (title, author, SHA-256), a small cover picture per book, members, and the notes, replies and pictures people deliberately post to the group (including the quoted passage). The picture is redrawn in the browser from the book's own cover, and is greyed out for members without the book. If a friend added a book you do not have, it shows as "Not on this device"; "Import your copy" accepts only a file with exactly the same hash. The stored copy is re-hashed on every open. If the API is unreachable, also when the app is opened, the member last signed in on this device still gets the shelf as last seen here, and books held here still open. (The app itself must load: there is no service worker, so a reload with no connection at all does not work.)
 Highlights use the CSS Custom Highlight API (Chromium, Safari 17.2+, Firefox 140+). Where it is missing, notes and previews still work but passages are not tinted.
 
 ### Themes
@@ -102,6 +102,10 @@ npm run db:bootstrap -- --member "Pseudonym"
 - Every `/api` route except redeeming an invitation requires a valid session; authorship is derived from the session, never from the request. State-changing requests must come from the app's own origin and carry JSON.
 - Pseudonyms are unique within a library, case-insensitively, and stay reserved after a member is revoked.
 - The Worker serves only `/api/*`; the built app is served from the same origin as static assets.
+
+### Pictures in notes
+
+Paste a picture into a note, a reply or an edit: up to four each. The browser redraws it, so nothing hidden in the file (such as where a photo was taken) goes along, and shrinks it until it is at most 100 KB: it stays a PNG if that is small enough and becomes a JPEG if not. Only still pictures; GIFs are refused for now. Pictures are saved in the same request as their note, are erased with it, and are served to signed-in members only. In a private note they stay on the device until it is published.
 
 ### When a Cloudflare account is needed
 

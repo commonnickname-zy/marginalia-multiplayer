@@ -9,6 +9,7 @@ import type {
   CreateAnnotationResponse,
   DeleteCommentResponse,
 } from '../../shared/api';
+import { NOTE_BODY_BYTES } from '../../worker/http';
 import { call, createWorld, invite, join, seedLibrary, sha, type World } from './helpers';
 
 let world: World;
@@ -150,7 +151,7 @@ describe('annotations: access', () => {
     expect(text.status).toBe(415);
     const big = await call(world, 'POST', `/api/books/${bookId}/annotations`, {
       cookie: ada,
-      rawBody: JSON.stringify({ ...noteRequest(), body: 'x'.repeat(70_000) }),
+      rawBody: JSON.stringify({ ...noteRequest(), body: 'x'.repeat(NOTE_BODY_BYTES) }),
     });
     expect(big.status).toBe(413);
   });

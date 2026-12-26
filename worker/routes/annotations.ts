@@ -8,9 +8,11 @@ import {
   type CommentResponse,
   type CreateAnnotationResponse,
   type DeleteCommentResponse,
+  type ImageDto,
 } from '../../shared/api';
 import { requireMember, requireMemberToWrite, type Principal } from '../auth';
 import { HttpError, NOTE_BODY_BYTES, json, readJson, type Clock, type Env } from '../http';
+import { decodeImage, insertImages } from './images';
 
 interface AnnotationRow {
   id: string;
@@ -37,16 +39,23 @@ interface CommentRow {
   annotation_deleted_at: string | null;
 }
 
+interface ImageRow extends ImageDto {
+  comment_id: string;
+}
+
 const notFound = (what: string) => new HttpError(404, 'not_found', `${what} not found.`);
 const idInUse = () => new HttpError(409, 'conflict', 'That id is already in use.');
 
-const toCommentDto = (row: CommentRow): CommentDto => ({
+const toCommentDto = (row: CommentRow, images: ImageRow[]): CommentDto => ({
   id: row.id,
   authorId: row.author_id,
   pseudonym: row.pseudonym,
   ...(row.color ? { color: row.color } : {}),
   // A tombstone never carries text, whatever the row holds.
   body: row.deleted_at ? '' : row.body,
+  ...(images.length > 0
+    ? { images: images.map(({ id, width, height }) => ({ id, width, height })) }
+    : {}),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   version: row.version,
@@ -74,6 +83,17 @@ async function findComment(
     .first<CommentRow>();
 }
 
+/** The comment as a reply to a write shows it. */
+async function describeComment(env: Env, row: CommentRow): Promise<CommentDto> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, comment_id, width, height FROM comment_image
+      WHERE comment_id = ?1 ORDER BY position`,
+  )
+    .bind(row.id)
+    .all<ImageRow>();
+  return toCommentDto(row, results);
+}
+
 /** Threads for one book (or one thread), always scoped to the caller's library. */
 async function loadThreads(
   env: Env,
@@ -84,28 +104,43 @@ async function loadThreads(
   const filter = annotationId === undefined ? '' : 'AND a.id = ?3';
   const bindings =
     annotationId === undefined ? [libraryId, bookId] : [libraryId, bookId, annotationId];
-  const [annotations, comments] = await env.DB.batch<AnnotationRow | CommentRow>([
-    env.DB.prepare(
-      `SELECT a.id, a.book_id, a.created_by, a.cfi_range, a.quote, a.prefix, a.suffix, a.created_at
+  const [annotations, comments, images] = await env.DB.batch<AnnotationRow | CommentRow | ImageRow>(
+    [
+      env.DB.prepare(
+        `SELECT a.id, a.book_id, a.created_by, a.cfi_range, a.quote, a.prefix, a.suffix, a.created_at
          FROM annotation a JOIN book b ON b.id = a.book_id
         WHERE b.library_id = ?1 AND a.book_id = ?2 AND a.deleted_at IS NULL ${filter}
         ORDER BY a.created_at, a.id`,
-    ).bind(...bindings),
-    env.DB.prepare(
-      `SELECT ${COMMENT_COLUMNS}
+      ).bind(...bindings),
+      env.DB.prepare(
+        `SELECT ${COMMENT_COLUMNS}
          FROM comment c
          JOIN annotation a ON a.id = c.annotation_id
          JOIN book b ON b.id = a.book_id
          JOIN member m ON m.id = c.author_id
         WHERE b.library_id = ?1 AND a.book_id = ?2 AND a.deleted_at IS NULL ${filter}
         ORDER BY c.parent_id IS NOT NULL, c.created_at, c.id`,
-    ).bind(...bindings),
-  ]);
+      ).bind(...bindings),
+      env.DB.prepare(
+        `SELECT i.id, i.comment_id, i.width, i.height
+         FROM comment_image i
+         JOIN comment c ON c.id = i.comment_id
+         JOIN annotation a ON a.id = c.annotation_id
+         JOIN book b ON b.id = a.book_id
+        WHERE b.library_id = ?1 AND a.book_id = ?2 AND a.deleted_at IS NULL ${filter}
+        ORDER BY i.position`,
+      ).bind(...bindings),
+    ],
+  );
 
+  const byComment = new Map<string, ImageRow[]>();
+  for (const row of (images?.results ?? []) as ImageRow[]) {
+    byComment.set(row.comment_id, [...(byComment.get(row.comment_id) ?? []), row]);
+  }
   const byAnnotation = new Map<string, CommentDto[]>();
   for (const row of (comments?.results ?? []) as CommentRow[]) {
     const list = byAnnotation.get(row.annotation_id) ?? [];
-    list.push(toCommentDto(row));
+    list.push(toCommentDto(row, byComment.get(row.id) ?? []));
     byAnnotation.set(row.annotation_id, list);
   }
   return ((annotations?.results ?? []) as AnnotationRow[]).map((row) => ({
@@ -153,6 +188,10 @@ export async function createAnnotation(
   const parsed = parseCreateAnnotationRequest(await readJson(request, NOTE_BODY_BYTES));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
   const input = parsed.value;
+  const images = (input.images ?? []).map((upload, position) => ({
+    ...decodeImage(upload),
+    position,
+  }));
   await requireBook(env, principal, bookId);
 
   const respondExisting = async (): Promise<Response | null> => {
@@ -194,6 +233,7 @@ export async function createAnnotation(
         `INSERT INTO comment (id, annotation_id, author_id, parent_id, body, version, created_at, updated_at)
          VALUES (?1, ?2, ?3, NULL, ?4, 1, ?5, ?5)`,
       ).bind(input.commentId, input.id, principal.memberId, input.body, now),
+      ...insertImages(env, input.commentId, images),
     ]);
   } catch {
     // Two identical requests can race; the loser finds the winner's row.
@@ -219,6 +259,10 @@ export async function createComment(
   const parsed = parseCreateCommentRequest(await readJson(request, NOTE_BODY_BYTES));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
   const input = parsed.value;
+  const images = (input.images ?? []).map((upload, position) => ({
+    ...decodeImage(upload),
+    position,
+  }));
 
   const thread = await env.DB.prepare(
     `SELECT a.id, a.deleted_at FROM annotation a JOIN book b ON b.id = a.book_id
@@ -240,7 +284,7 @@ export async function createComment(
     }
     const row = await findComment(env, principal.libraryId, input.id);
     if (!row) throw idInUse();
-    const body: CommentResponse = { comment: toCommentDto(row), created: false };
+    const body: CommentResponse = { comment: await describeComment(env, row), created: false };
     return json(body, 200);
   };
 
@@ -249,13 +293,14 @@ export async function createComment(
 
   const now = clock().toISOString();
   try {
-    await env.DB.prepare(
-      `INSERT INTO comment (id, annotation_id, author_id, parent_id, body, version, created_at, updated_at)
-       SELECT ?1, ?2, ?3, root.id, ?4, 1, ?5, ?5
-         FROM comment root WHERE root.annotation_id = ?2 AND root.parent_id IS NULL`,
-    )
-      .bind(input.id, annotationId, principal.memberId, input.body, now)
-      .run();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO comment (id, annotation_id, author_id, parent_id, body, version, created_at, updated_at)
+         SELECT ?1, ?2, ?3, root.id, ?4, 1, ?5, ?5
+           FROM comment root WHERE root.annotation_id = ?2 AND root.parent_id IS NULL`,
+      ).bind(input.id, annotationId, principal.memberId, input.body, now),
+      ...insertImages(env, input.id, images),
+    ]);
   } catch {
     const raced = await respondExisting();
     if (raced) return raced;
@@ -264,7 +309,7 @@ export async function createComment(
 
   const row = await findComment(env, principal.libraryId, input.id);
   if (!row) throw new HttpError(500, 'internal', 'Could not save the reply.');
-  const body: CommentResponse = { comment: toCommentDto(row), created: true };
+  const body: CommentResponse = { comment: await describeComment(env, row), created: true };
   return json(body, 201);
 }
 
@@ -278,6 +323,10 @@ export async function editComment(
   const principal = await requireMemberToWrite(request, env, clock);
   const parsed = parseEditCommentRequest(await readJson(request, NOTE_BODY_BYTES));
   if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
+  const { body: text, version, images } = parsed.value;
+  const added = (images ?? []).flatMap((image, position) =>
+    'data' in image ? [{ ...decodeImage(image), position }] : [],
+  );
 
   const row = await findComment(env, principal.libraryId, commentId);
   if (!row || row.annotation_deleted_at) throw notFound('Comment');
@@ -285,14 +334,25 @@ export async function editComment(
     throw new HttpError(403, 'forbidden', 'You can only edit your own comments.');
   }
   if (row.deleted_at) throw new HttpError(409, 'conflict', 'This comment was deleted.');
+  const present = (await describeComment(env, row)).images ?? [];
+  if (images?.some((i) => !('data' in i) && !present.some(({ id }) => id === i.id))) {
+    throw new HttpError(409, 'conflict', 'A picture is no longer there. Refresh and try again.');
+  }
 
-  const update = await env.DB.prepare(
-    `UPDATE comment SET body = ?1, version = version + 1, updated_at = ?2
-      WHERE id = ?3 AND version = ?4 AND deleted_at IS NULL`,
-  )
-    .bind(parsed.value.body, clock().toISOString(), commentId, parsed.value.version)
-    .run();
-  if (update.meta.changes !== 1) {
+  // One transaction. The pictures go first, while the comment still has the version the edit started
+  // from: if it has moved on, none of these statements does anything.
+  const results = await env.DB.batch([
+    ...(images === undefined ? [] : keepImages(env, commentId, version, images)),
+    ...insertImages(env, commentId, added, version),
+    env.DB.prepare(
+      `UPDATE comment SET body = ?1, version = version + 1, updated_at = ?2
+        WHERE id = ?3 AND version = ?4 AND deleted_at IS NULL`,
+    ).bind(text, clock().toISOString(), commentId, version),
+  ]).catch((cause: unknown) => {
+    if (cause instanceof Error && /UNIQUE constraint failed/i.test(cause.message)) throw idInUse();
+    throw cause;
+  });
+  if (results.at(-1)?.meta.changes !== 1) {
     throw new HttpError(
       409,
       'conflict',
@@ -301,12 +361,39 @@ export async function editComment(
   }
   const updated = await findComment(env, principal.libraryId, commentId);
   if (!updated) throw new HttpError(500, 'internal', 'Could not save the edit.');
-  const body: CommentResponse = { comment: toCommentDto(updated), created: false };
+  const body: CommentResponse = { comment: await describeComment(env, updated), created: false };
   return json(body);
 }
 
+/** Erases the comment's pictures that are not in `images`, and puts the others in its order. */
+function keepImages(
+  env: Env,
+  commentId: string,
+  version: number,
+  images: ReadonlyArray<{ id: string }>,
+): D1PreparedStatement[] {
+  const current = `comment_id = ?1
+    AND EXISTS (SELECT 1 FROM comment WHERE id = ?1 AND version = ?2 AND deleted_at IS NULL)`;
+  const slots = images.map((_, index) => `?${index + 3}`).join(', ');
+  return [
+    env.DB.prepare(`DELETE FROM comment_image WHERE ${current} AND id NOT IN (${slots})`).bind(
+      commentId,
+      version,
+      ...images.map((image) => image.id),
+    ),
+    ...images.map((image, position) =>
+      env.DB.prepare(`UPDATE comment_image SET position = ?3 WHERE ${current} AND id = ?4`).bind(
+        commentId,
+        version,
+        position,
+        image.id,
+      ),
+    ),
+  ];
+}
+
 /**
- * Tombstones a comment: its text is erased but the row stays, so the thread keeps its shape. The
+ * Tombstones a comment: its text and pictures are erased but the row stays, so the thread keeps its shape. The
  * author may delete their own; the owner may delete anyone's in their library (moderation). When
  * no live comment is left the whole thread disappears.
  */
@@ -325,7 +412,7 @@ export async function deleteComment(
 
   if (row.deleted_at) {
     const body: DeleteCommentResponse = {
-      comment: toCommentDto(row),
+      comment: toCommentDto(row, []),
       annotationRemoved: row.annotation_deleted_at !== null,
     };
     return json(body);
@@ -342,11 +429,12 @@ export async function deleteComment(
         WHERE id = ?2 AND deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM comment WHERE annotation_id = ?2 AND deleted_at IS NULL)`,
     ).bind(now, row.annotation_id),
+    env.DB.prepare('DELETE FROM comment_image WHERE comment_id = ?1').bind(commentId),
   ]);
   const updated = await findComment(env, principal.libraryId, commentId);
   if (!updated) throw new HttpError(500, 'internal', 'Could not delete the comment.');
   const body: DeleteCommentResponse = {
-    comment: toCommentDto(updated),
+    comment: toCommentDto(updated, []),
     annotationRemoved: annotation?.meta.changes === 1,
   };
   return json(body);

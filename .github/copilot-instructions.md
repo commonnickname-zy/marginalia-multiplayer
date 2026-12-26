@@ -11,7 +11,7 @@ This is **Shared Marginalia**, a private, desktop-first EPUB reading room for fe
 
 ## Non-negotiable invariants
 
-- **NEVER upload or serve EPUB file bytes.** EPUBs are selected by readers and stored locally in their browsers. The shared server stores only library metadata and annotation data (including deliberately shared quotations).
+- **NEVER upload or serve EPUB file bytes.** EPUBs are selected by readers and stored locally in their browsers. The shared server stores only library metadata and annotation data (including deliberately shared quotations and small pictures pasted into notes), plus one small cover picture per book.
 - Verify exact EPUB identity using a client-computed SHA-256 of the whole file. No fuzzy edition matching in MVP.
 - Passage anchors are EPUB CFI ranges. Pixel coordinates are computed from the *currently rendered* range; never persisted as source-of-truth.
 - Margin previews must be visually aligned with selected passages and expand to a floating discussion overlay. Handle iframe-to-viewport coordinates and reflow explicitly.
@@ -19,7 +19,7 @@ This is **Shared Marginalia**, a private, desktop-first EPUB reading room for fe
 - All shared metadata and annotations are invitation-only. No anonymous API access, public book routes, or trust in client-submitted author IDs.
 - Auth uses one-use invitation tokens, pseudonyms, and opaque revocable sessions in Secure/HttpOnly/SameSite cookies, with same-origin deployment and server-side authorization on all protected routes.
 - Keep EPUB scripted content disabled. Treat EPUB HTML, pseudonyms, and comments as untrusted content. Render user comments as plain text.
-- No WebSockets, CRDTs, book uploads, hosted covers, third-party login, or mobile/e-ink optimization in the MVP unless specifically requested.
+- No WebSockets, CRDTs, book uploads, third-party login, or mobile/e-ink optimization in the MVP unless specifically requested.
 
 ## Implementation preferences
 

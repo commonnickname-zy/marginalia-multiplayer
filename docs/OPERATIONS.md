@@ -4,7 +4,7 @@ Status: local only. Deployment is Stage 7.
 
 ## Data held on the server
 
-Pseudonyms, invitation and session token hashes, book metadata (title, author, SHA-256), one small cover picture per book, shared notes (including deliberately shared quotations), comments, and rate-limit counters. Never EPUB files, reading positions or typography.
+Pseudonyms, invitation and session token hashes, book metadata (title, author, SHA-256), one small cover picture per book, shared notes (including deliberately shared quotations), comments, pictures pasted into them, and rate-limit counters. Never EPUB files, reading positions or typography.
 
 ## Cover pictures
 
@@ -15,6 +15,10 @@ npx wrangler d1 execute DB --local --command "DELETE FROM book_thumbnail WHERE b
 ```
 
 Use `--remote` for a deployed database. Book ids are in the export.
+
+## Pictures in notes
+
+Stored in `comment_image`: PNG or JPEG, at most 100 KB each and four to a comment. The browser redraws every picture before sending it, and the server checks the bytes, size and dimensions, but nobody checks what a picture shows. An owner can remove one by removing its comment, which erases it from the database. A thousand full-size pictures take about 100 MB of D1 storage.
 
 ## Migrations
 
@@ -32,7 +36,7 @@ A limited request gets 429, `Retry-After` and code `rate_limited`. Counters are 
 
 ## Export
 
-Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status, chosen color), books (metadata, and which have a cover picture, without the picture itself), threads and comments. No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
+Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status, chosen color), books (metadata, and which have a cover picture, without the picture itself), threads and comments (with a list of their pictures, but not the pictures themselves, so keep a copy of the database if they matter). No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
 
 ## Headers
 
