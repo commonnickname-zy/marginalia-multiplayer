@@ -384,7 +384,8 @@ describe('App: signed-in member and the shared shelf', () => {
     // Asks first, since coming back takes a link from the owner.
     expect(screen.getByRole('dialog', { name: 'Sign out' })).toHaveTextContent(/sign-in link/);
     expect(api.logout).not.toHaveBeenCalled();
-    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.logout).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }));

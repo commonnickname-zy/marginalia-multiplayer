@@ -144,10 +144,12 @@ export function App({
             <HeaderPanel icon={helpIcon} label="Help" width={400}>
               <Help />
             </HeaderPanel>
-            <HeaderPanel icon={signOutIcon} label="Sign out" width={288}>
-              <SignOut isOwner={isOwner} onSignOut={signOut} />
-            </HeaderPanel>
           </>
+        ),
+        signOut: (
+          <HeaderPanel icon={signOutIcon} label="Sign out" width={288}>
+            {(close) => <SignOut isOwner={isOwner} onSignOut={signOut} onCancel={close} />}
+          </HeaderPanel>
         ),
       }}
     />

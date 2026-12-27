@@ -62,6 +62,11 @@
   font-size: 0.875rem;
 }
 
+/* Apart from the buttons before it: it belongs with the one after it. */
+.account > :nth-last-child(2) {
+  margin-left: var(--space-2);
+}
+
 /* The window opens below this box, so it has to be as tall as the button in it. */
 .header-panel {
   display: inline-flex;

@@ -79,6 +79,21 @@ test('header buttons are icons that explain themselves on hover', async ({ page 
   ]);
 });
 
+test('who is signed in stands right before the sign-out button', async ({ page }) => {
+  await page.goto('/');
+  const place = async (name: string) =>
+    (await page.getByRole('banner').getByRole('button', { name, exact: true }).boundingBox())!;
+  const [help, member, signOut] = [
+    await place('Help'),
+    await place('Owner'),
+    await place('Sign out'),
+  ];
+  expect(member.x).toBeGreaterThan(help.x + help.width);
+  const gap = signOut.x - (member.x + member.width);
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(16);
+});
+
 test('help explains what cannot be seen, on the shelf and over a book', async ({ page }) => {
   const readHelp = async () => {
     await page.getByRole('button', { name: 'Help', exact: true }).click();

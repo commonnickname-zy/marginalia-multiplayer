@@ -12,7 +12,7 @@ export interface AppHeaderProps {
   /** Reader controls shown in the header while reading. */
   controls?: ReactNode;
   /** Who is signed in. `name` opens the choice of colour; `tools` are on every screen. */
-  account?: { name: ReactNode; tools: ReactNode };
+  account?: { tools: ReactNode; name: ReactNode; signOut: ReactNode };
 }
 
 /** Builds the header; the reader supplies its own controls so the page has one toolbar. */
@@ -69,8 +69,9 @@ export function AppHeader({
         )}
         {account && (
           <span className="account">
-            <span>Signed in as {account.name}</span>
             {account.tools}
+            <span>Signed in as {account.name}</span>
+            {account.signOut}
           </span>
         )}
       </div>

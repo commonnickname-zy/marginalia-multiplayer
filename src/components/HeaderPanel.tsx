@@ -13,8 +13,8 @@ export interface HeaderPanelProps {
   /** Names the window, and the button unless it has text of its own. */
   label: string;
   width: number;
-  /** Mounted only while the window is open. */
-  children: ReactNode;
+  /** Mounted only while the window is open. A function is given a way to close it. */
+  children: ReactNode | ((close: () => void) => ReactNode);
 }
 
 /** A header button that opens a floating window below itself. */
@@ -71,7 +71,7 @@ export function HeaderPanel({ icon, text, label, width, children }: HeaderPanelP
             <h2 className="panel__title">{label}</h2>
             <IconButton icon={closeIcon} label="Close" onClick={close} />
           </header>
-          {children}
+          {typeof children === 'function' ? children(close) : children}
         </FloatingPanel>
       )}
     </span>
