@@ -8,7 +8,5 @@
 
 - vertical/horizontal header adjustments
 
-- "help" section with the controls explanations
 
-
-- browser tab icon
+- managing bookshelves?
