@@ -38,11 +38,14 @@ test('a floating scroll bar is not covered by the notes column and can be dragge
   const notes = (await page.locator('.app-margin').boundingBox())!;
   expect(Math.abs(text.x + text.width - notes.x)).toBeLessThan(1.5);
 
-  expect(await scrollTop()).toBe(0);
+  // The browser only lets the bar be dragged once it has shown it, which scrolling makes certain.
+  await page.mouse.move(width / 2, height / 2);
+  await page.mouse.wheel(0, 60);
+  await expect.poll(scrollTop).toBe(60);
   const { y } = (await container.boundingBox())!;
   await page.mouse.move(width - 6, y + 50);
   await page.mouse.down();
   await page.mouse.move(width - 6, y + 250, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(scrollTop).toBeGreaterThan(500);
+  await expect.poll(scrollTop).toBeGreaterThan(560);
 });

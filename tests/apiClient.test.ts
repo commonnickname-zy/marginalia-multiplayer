@@ -131,8 +131,10 @@ describe('API client', () => {
   });
 
   it('reads the owner export with a plain GET and surfaces a rate limit', async () => {
-    const { api, fetchStub } = clientWith(() => reply(200, { format: 'shared-marginalia-export' }));
-    await expect(api.exportLibrary()).resolves.toEqual({ format: 'shared-marginalia-export' });
+    const { api, fetchStub } = clientWith(() =>
+      reply(200, { format: 'marginalia-multiplayer-export' }),
+    );
+    await expect(api.exportLibrary()).resolves.toEqual({ format: 'marginalia-multiplayer-export' });
     expect(fetchStub.mock.calls[0]![0]).toBe('/api/library/export');
     expect(fetchStub.mock.calls[0]![1]?.method).toBe('GET');
 

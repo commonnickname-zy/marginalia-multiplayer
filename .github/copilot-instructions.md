@@ -1,6 +1,6 @@
 # Repository instructions for GitHub Copilot
 
-This is **Shared Marginalia**, a private, desktop-first EPUB reading room for fewer than ten friends. **Read `DESIGN.md` before planning or changing code.** It is the product/architecture specification and includes staged acceptance criteria.
+This is **Marginalia Multiplayer**, a private, desktop-first EPUB reading room for fewer than ten friends. **Read `DESIGN.md` before planning or changing code.** It is the product/architecture specification and includes staged acceptance criteria.
 
 ## Collaboration protocol
 

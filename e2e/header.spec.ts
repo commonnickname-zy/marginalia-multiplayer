@@ -63,10 +63,10 @@ test('header buttons are icons that explain themselves on hover', async ({ page 
     expect(await overflow()).toBeLessThanOrEqual(0);
   };
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shared Marginalia');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Marginalia Multiplayer');
   await check(['Add EPUB', 'Theme', 'Members', 'Help', 'Sign out']);
   await openFixture(page);
-  await expect(page.getByRole('banner')).not.toContainText('Shared Marginalia');
+  await expect(page.getByRole('banner')).not.toContainText('Marginalia Multiplayer');
   await check([
     'Back to shelf',
     'Find',

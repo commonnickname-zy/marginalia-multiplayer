@@ -116,7 +116,7 @@ const contentOpf = (dir, navDir, title) => `<?xml version="1.0" encoding="UTF-8"
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:5b1c3f0e-6d6a-4c52-9a53-2f5d0a7f3c11</dc:identifier>
     <dc:title>${escapeXml(title)}</dc:title>
-    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:creator>Marginalia Multiplayer Test Fixtures</dc:creator>
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
   </metadata>
@@ -290,7 +290,7 @@ const illustratedOpf = `<?xml version="1.0" encoding="UTF-8"?>
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:2c6f8d14-93a1-4e07-b5d2-71a0c4e8f913</dc:identifier>
     <dc:title>The Lantern Index (Illustrated)</dc:title>
-    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:creator>Marginalia Multiplayer Test Fixtures</dc:creator>
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
   </metadata>
@@ -369,7 +369,7 @@ const coveredOpf = `<?xml version="1.0" encoding="UTF-8"?>
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:7b0d3a52-5c1e-4f8a-9d64-2e9f1a6c4b17</dc:identifier>
     <dc:title>The Lantern Index (Covered)</dc:title>
-    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:creator>Marginalia Multiplayer Test Fixtures</dc:creator>
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
   </metadata>
@@ -418,7 +418,7 @@ const splitOpf = `<?xml version="1.0" encoding="UTF-8"?>
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:8e0b7a52-41d6-4c1f-9f3e-6a2d95c7b041</dc:identifier>
     <dc:title>The Lan\u00adtern In\u00addex (Split)</dc:title>
-    <dc:creator>Shared Marginalia Test Fixtures</dc:creator>
+    <dc:creator>Marginalia Multiplayer Test Fixtures</dc:creator>
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
   </metadata>

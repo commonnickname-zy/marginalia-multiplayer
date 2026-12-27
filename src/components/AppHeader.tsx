@@ -34,7 +34,7 @@ export function AppHeader({
           <IconButton icon={backIcon} label="Back to shelf" onClick={onBackToShelf} />
         )}
         <h1 className="app-title" title={reading?.title}>
-          {reading?.title ?? 'Shared Marginalia'}
+          {reading?.title ?? 'Marginalia Multiplayer'}
         </h1>
       </div>
       {controls}

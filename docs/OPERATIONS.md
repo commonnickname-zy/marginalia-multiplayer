@@ -1,6 +1,6 @@
 # Operations
 
-Status: local only. Deployment is Stage 7.
+Status: deployed on 27 December 2026 (Worker `read`, D1 database `marginalia-multiplayer` in Western Europe, free plan).
 
 ## Data held on the server
 
@@ -36,7 +36,7 @@ A limited request gets 429, `Retry-After` and code `rate_limited`. Counters are 
 
 ## Export
 
-Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `shared-marginalia-export`: members (pseudonym, role, status, chosen color), books (metadata, and which have a cover picture, without the picture itself), threads and comments (with a list of their pictures, but not the pictures themselves, so keep a copy of the database if they matter). No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
+Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-DD.json` with format `marginalia-multiplayer-export`: members (pseudonym, role, status, chosen color), books (metadata, and which have a cover picture, without the picture itself), threads and comments (with a list of their pictures, but not the pictures themselves, so keep a copy of the database if they matter). No tokens, session data or EPUB content. The file holds everyone's shared notes, so keep it private. Restore is not automated.
 
 ## Headers
 
@@ -46,7 +46,7 @@ Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-
 
 Ask for the line under the error message (the button beside it copies it). How to read it:
 
-- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference (on Cloudflare: Workers & Pages, marginalia-multiplayer, Logs, kept for up to 7 days); the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
+- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference (on Cloudflare: Workers & Pages, read, Logs, kept for up to 7 days); the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
 - **Another `HTTP 5xx`, with a page, an `error code` or an empty reply**: the Worker did not answer. On Cloudflare the page's title or code says why, and the ray id finds the request in the dashboard. Locally it means that `npm run dev:api` is not running: Vite answers `HTTP 500 Internal Server Error · empty reply`.
 - **`HTTP 200 · text/html`**: something else answered in place of the API, such as a sign-in page of the network.
 - **`TypeError: Failed to fetch`**: the request never reached a server.
@@ -70,6 +70,10 @@ Of the packages that reach the browser, `npm audit --omit=dev` reports only `@xm
 
 The other reports are about tools that only run on a developer's machine (Wrangler, Vitest, jsdom). Do not open untrusted pages while `npm run dev` or `npm run dev:api` is running.
 
-## Stage 7 deploy runbook (not yet executed)
+## The first deployment
 
-`docs/CLOUDFLARE_SETUP.md`. Rehearsed locally on a clean copy; what differs on Cloudflare's side is to be recorded here.
+`docs/CLOUDFLARE_SETUP.md`. The steps worked as written. What was worth knowing:
+
+- Wrangler says "preview database" when it applies migrations, and shows an id of zeros after a deploy, because `wrangler.toml` has a `preview_database_id` for local data. Both use the real database all the same.
+- Checked on the live site with two browsers: joining by invitation, the Secure `__Host-session` cookie, a note with four full-size pictures, a reply, the export (refused to a member who is not an owner), a used invitation (refused), the block after 20 failed sign-ins, a sign-in link for the owner, and that no request carried EPUB bytes.
+- Afterwards the database was put back to its empty state with `npx wrangler d1 time-travel restore DB --bookmark=<bookmark>`, so restoring is known to work. `npx wrangler d1 time-travel info DB` gives the bookmark of the moment. **A restore replaces everything**: notes written since are gone. It prints a bookmark to undo it.

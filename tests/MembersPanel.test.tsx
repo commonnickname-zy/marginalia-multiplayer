@@ -107,7 +107,7 @@ describe('MembersPanel', () => {
     expect(download).toHaveBeenCalledOnce();
     const [filename, data] = download.mock.calls[0] as [string, { format: string }];
     expect(filename).toMatch(/^marginalia-export-\d{4}-\d{2}-\d{2}\.json$/);
-    expect(data.format).toBe('shared-marginalia-export');
+    expect(data.format).toBe('marginalia-multiplayer-export');
     expect(await screen.findByRole('status')).toHaveTextContent(/keep it private/);
   });
 

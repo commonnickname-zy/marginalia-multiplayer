@@ -94,7 +94,7 @@ export interface MembersResponse {
   members: MemberOverview[];
 }
 
-export const EXPORT_FORMAT = 'shared-marginalia-export';
+export const EXPORT_FORMAT = 'marginalia-multiplayer-export';
 export const EXPORT_VERSION = 1;
 
 /**

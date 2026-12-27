@@ -58,7 +58,7 @@ describe('App', () => {
     renderApp(reader);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Shared Marginalia' }),
+      screen.getByRole('heading', { level: 1, name: 'Marginalia Multiplayer' }),
     ).toBeInTheDocument();
     expect(await screen.findByText(/shelf is empty/)).toBeInTheDocument();
     expect(screen.getByText(/never uploaded/)).toBeInTheDocument();
@@ -78,7 +78,9 @@ describe('App', () => {
     await user.upload(screen.getByLabelText('EPUB file'), epubFile());
     await screen.findByRole('main', { name: 'Reading surface' });
     // The book's title stands in for the app's name.
-    expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent('Shared Marginalia');
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent(
+      'Marginalia Multiplayer',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Members' }));
     expect(screen.getByRole('dialog', { name: 'Members' })).toBeInTheDocument();

@@ -1,4 +1,4 @@
-# Shared Marginalia — Design & Implementation Plan
+# Marginalia Multiplayer — Design & Implementation Plan
 
 **Status:** Proposed · **Target:** desktop-browser MVP · **Audience:** developer and GitHub Copilot in VS Code
 

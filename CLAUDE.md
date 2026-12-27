@@ -1,4 +1,4 @@
-# Shared Marginalia
+# Marginalia Multiplayer
 
 A private, desktop-first EPUB reading room for fewer than ten friends. Each reader supplies their own copy of a book, which stays in their browser; the group shares only margin notes anchored to passages.
 
@@ -6,7 +6,7 @@ A private, desktop-first EPUB reading room for fewer than ten friends. Each read
 
 ## Status
 
-Stages 0 to 6.5 are built. **Stage 7 (first Cloudflare deployment) has not started.** Nothing exists on Cloudflare. `docs/CLOUDFLARE_SETUP.md` lists what only the developer can do.
+Stages 0 to 6.5 are built and, since 27 December 2026, **deployed on Cloudflare (Stage 7)**: the Worker `read` and the D1 database `marginalia-multiplayer`, which `--remote` commands reach. Its data belongs to real readers. `docs/CLOUDFLARE_SETUP.md` has the steps, `docs/OPERATIONS.md` what the first deployment showed.
 
 ## Working agreement
 

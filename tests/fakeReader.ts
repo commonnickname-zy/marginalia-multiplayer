@@ -210,7 +210,7 @@ export function fakeApi(me: MeResponse = readerMe) {
       expiresAt: '2030-01-02T00:00:00.000Z',
     })),
     exportLibrary: vi.fn<ApiClient['exportLibrary']>(async () => ({
-      format: 'shared-marginalia-export' as const,
+      format: 'marginalia-multiplayer-export' as const,
       version: 1 as const,
       exportedAt: '2030-01-01T00:00:00.000Z',
       library: readerMe.library,

@@ -21,6 +21,7 @@ interface MarginaliaDb extends DBSchema {
 
 export type MarginaliaDatabase = IDBPDatabase<MarginaliaDb>;
 
+// The app's first name. Under a new one, browsers would lose the books and positions they hold.
 const DB_NAME = 'shared-marginalia';
 const DB_VERSION = 2;
 

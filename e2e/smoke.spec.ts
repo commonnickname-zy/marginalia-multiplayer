@@ -12,8 +12,10 @@ test('app opens and renders the reading-room layout', async ({ page }) => {
 
   await page.goto('/');
 
-  await expect(page).toHaveTitle('Shared Marginalia');
-  await expect(page.getByRole('heading', { level: 1, name: 'Shared Marginalia' })).toBeVisible();
+  await expect(page).toHaveTitle('Marginalia Multiplayer');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Marginalia Multiplayer' }),
+  ).toBeVisible();
   await expect(page.getByText(/never uploaded/)).toBeVisible();
 
   await expect(page.getByText(/shelf is empty/)).toBeVisible();

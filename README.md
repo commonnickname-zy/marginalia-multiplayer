@@ -1,8 +1,8 @@
-# Shared Marginalia
+# Marginalia Multiplayer
 
 A private, desktop-first EPUB reading room for a small group of friends. Each reader supplies their own copy of an EPUB, which never leaves their browser; the group shares only margin notes. See [DESIGN.md](DESIGN.md) for the product and architecture specification and the staged roadmap.
 
-**Current status: Stage 6.5 (local only; Stage 7, deployment, is next).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and the group's notes and replies. Stage 6 added per-member and per-address rate limits, strict security headers (`public/_headers`), an owner JSON export (Members, then Download export) and a production-like e2e project. Stages 6.1 to 6.5 added previews that slide with the text, an overview strip of the whole book, previous/next note navigation, on-device search and shared cover pictures. Nothing is deployed yet. See [docs/OPERATIONS.md](docs/OPERATIONS.md).
+**Current status: Stage 7 (deployed on Cloudflare since 27 December 2026).** The app lives behind invitations. A Cloudflare Worker with a D1 (SQLite) database handles one-use invitation links, pseudonyms, opaque revocable sessions, the shared shelf, and the group's notes and replies. Stage 6 added per-member and per-address rate limits, strict security headers (`public/_headers`), an owner JSON export (Members, then Download export) and a production-like e2e project. Stages 6.1 to 6.5 added previews that slide with the text, an overview strip of the whole book, previous/next note navigation, on-device search and shared cover pictures. See [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 Choose a local `.epub` with "Add EPUB": it is hashed (SHA-256), stored in this browser's IndexedDB, opened, and its metadata (title, author, hash) is added to the shared shelf. Read it in a continuously scrolling single column, select a passage and add a note. The passage is highlighted, and a truncated preview, as wide as its text needs, sits in the right margin at the passage's vertical position; click it (or press Enter) to open a floating thread. Your reading position is stored per book in this browser, keyed by the file's SHA-256. Double-click a book on the shelf to open it again. **Help** in the header explains the controls that do not explain themselves (`src/components/Help.tsx`). "Reader settings" in the header sets the font, text size, text width (up to the whole reading area) and line spacing, for all books; they are stored in this browser per member, as is the width of the notes column (drag the line between the text and the notes, or focus it and use the arrow keys; double-click resets it). The fonts are built into the app (`src/reader/fontFaces.ts`, open licences), so nothing is fetched from elsewhere.
 
@@ -112,7 +112,7 @@ A failure that is not the reader's doing shows a line of details under the messa
 
 ### When a Cloudflare account is needed
 
-Only to deploy (Stage 7): `docs/CLOUDFLARE_SETUP.md` has the steps and the decisions to make first. `node scripts/check-live.mjs https://your-domain` checks a deployment from outside. Wrangler is pinned to 4.86.0 because newer releases require Node 22.
+Only to deploy: `docs/CLOUDFLARE_SETUP.md` has the steps, also for updating ("Updating later"). `node scripts/check-live.mjs https://your-domain` checks a deployment from outside. Wrangler is pinned to 4.86.0 because newer releases require Node 22.
 
 ## Layout
 

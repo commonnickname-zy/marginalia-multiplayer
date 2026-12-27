@@ -102,7 +102,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
 
   return (
     <main className="gate">
-      <h1 className="gate__title">Shared Marginalia</h1>
+      <h1 className="gate__title">Marginalia Multiplayer</h1>
       {auth.status === 'unreachable' ? (
         <>
           <ErrorMessage text={auth.message} />

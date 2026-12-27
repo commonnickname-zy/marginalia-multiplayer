@@ -21,7 +21,7 @@ export function JoinPage({ api, link, onJoined }: JoinPageProps) {
   if (!link) {
     return (
       <main className="gate">
-        <h1 className="gate__title">Shared Marginalia</h1>
+        <h1 className="gate__title">Marginalia Multiplayer</h1>
         <p role="alert" className="alert">
           This link does not contain a valid invitation or sign-in code. Open the full link you were
           sent, or ask for a new one.
@@ -47,7 +47,7 @@ export function JoinPage({ api, link, onJoined }: JoinPageProps) {
     // Asks first: the link works once, so merely looking at it must not use it up.
     return (
       <main className="gate">
-        <h1 className="gate__title">Shared Marginalia</h1>
+        <h1 className="gate__title">Marginalia Multiplayer</h1>
         <p>
           This link signs this browser back in to your reading room, under the name you already have
           there. It works once.
@@ -69,7 +69,7 @@ export function JoinPage({ api, link, onJoined }: JoinPageProps) {
 
   return (
     <main className="gate">
-      <h1 className="gate__title">Shared Marginalia</h1>
+      <h1 className="gate__title">Marginalia Multiplayer</h1>
       <p>
         You have been invited to a private reading room. Choose a pseudonym; it is the name other
         members will see beside your notes.

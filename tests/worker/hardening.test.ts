@@ -326,7 +326,7 @@ describe('export', () => {
     const data = JSON.parse(text) as LibraryExport;
 
     expect(data).toMatchObject({
-      format: 'shared-marginalia-export',
+      format: 'marginalia-multiplayer-export',
       version: 1,
       exportedAt: expect.stringMatching(/^2030-01-01T12:\d\d:\d\d\.000Z$/) as unknown,
       library: { name: 'Test Library' },
