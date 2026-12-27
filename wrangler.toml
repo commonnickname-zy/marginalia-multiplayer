@@ -1,4 +1,4 @@
-name = "shared-marginalia"
+name = "marginalia-multiplayer"
 main = "worker/index.ts"
 compatibility_date = "2026-04-01"
 
@@ -22,6 +22,9 @@ run_worker_first = ["/api/*"]
 # Replace database_id with the id from `wrangler d1 create` when deploying (Stage 7).
 [[d1_databases]]
 binding = "DB"
-database_name = "shared-marginalia"
+database_name = "marginalia-multiplayer"
 database_id = "00000000-0000-0000-0000-000000000000"
+# What local data is kept under. It stays as it is, or the local library would seem empty. (Deploying
+# uses the id above, although the summary it prints shows this one.)
+preview_database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"

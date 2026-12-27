@@ -46,7 +46,7 @@ Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-
 
 Ask for the line under the error message (the button beside it copies it). How to read it:
 
-- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference (on Cloudflare: Workers & Pages, shared-marginalia, Logs, kept for up to 7 days); the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
+- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference (on Cloudflare: Workers & Pages, marginalia-multiplayer, Logs, kept for up to 7 days); the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
 - **Another `HTTP 5xx`, with a page, an `error code` or an empty reply**: the Worker did not answer. On Cloudflare the page's title or code says why, and the ray id finds the request in the dashboard. Locally it means that `npm run dev:api` is not running: Vite answers `HTTP 500 Internal Server Error · empty reply`.
 - **`HTTP 200 · text/html`**: something else answered in place of the API, such as a sign-in page of the network.
 - **`TypeError: Failed to fetch`**: the request never reached a server.
