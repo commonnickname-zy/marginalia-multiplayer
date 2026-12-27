@@ -81,10 +81,13 @@ export function AppHeader({
 export function SingleColumnShell({
   header,
   notice,
+  footer,
   children,
 }: {
   header: ReactNode;
   notice: string | null;
+  /** Stays at the bottom of the window while the page scrolls. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -98,6 +101,7 @@ export function SingleColumnShell({
         )}
         {children}
       </main>
+      {footer}
     </div>
   );
 }

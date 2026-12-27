@@ -1,4 +1,6 @@
 .app-shell--single {
+  height: 100vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'header' 'main';
 }
@@ -28,7 +30,6 @@
   list-style: none;
 }
 
-.shelf__hint,
 .shelf-empty {
   margin-top: 0;
 }

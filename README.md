@@ -113,6 +113,7 @@ Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangl
 ## Layout
 
 - `src/app`, `src/components`, `src/styles`: app shell, `OpenBook` (verifies the stored copy before opening) and `ReaderView` (chapter list, reader settings, margin notes), the shelf (`Shelf`, `BookDetail`, `ImportCopy`), design tokens.
+- `src/components/Fermat.tsx`: Pierre de Fermat at the bottom of the invitation page and the shelf, with one of a few made-up quotes at random. The portrait (`src/assets/fermat.jpg`) is cropped from an engraving by François de Poilly (1623-1693), in the public domain: <https://commons.wikimedia.org/wiki/File:Pierre_de_Fermat.png>.
 - `src/library`: the shelf (`ApiShelfRepository` over the API, with an IndexedDB cache), local-book and preferences repositories, `useLibrary` (add/import/remove-copy), and `usePersistedReading`.
 - `src/api`: the typed API client. `src/app/Root`, `JoinPage`: the invitation/auth gate.
 - `worker/`: the Cloudflare Worker (`routes/`: session, books, members, annotations; `auth`, `tokens`, `http`). `shared/api.ts`: DTOs and validators used by both sides. `migrations/`: D1 SQL migrations.

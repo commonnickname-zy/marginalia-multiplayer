@@ -3,6 +3,7 @@ import type { MeResponse } from '../../shared/api';
 import { createApiClient, isApiError, type ApiClient } from '../api/client';
 import { App, type AppProps } from './App';
 import { clearLocationFragment, readLinkFromLocation } from './invitationLink';
+import { Fermat } from '../components/Fermat';
 import { JoinPage } from './JoinPage';
 import { unavailable } from '../library/apiShelf';
 import { forgetMember, recallMember, rememberMember } from './rememberedMember';
@@ -68,15 +69,20 @@ export function Root({ api: injected, ...appProps }: RootProps) {
 
   if (joining && auth.status !== 'ready') {
     return (
-      <JoinPage
-        api={api}
-        link={link}
-        onJoined={(me) => {
-          window.history.replaceState(null, '', '/');
-          setJoining(false);
-          changeMe(me);
-        }}
-      />
+      <div className="join-page">
+        <div className="join-page__main">
+          <JoinPage
+            api={api}
+            link={link}
+            onJoined={(me) => {
+              window.history.replaceState(null, '', '/');
+              setJoining(false);
+              changeMe(me);
+            }}
+          />
+        </div>
+        <Fermat />
+      </div>
     );
   }
 

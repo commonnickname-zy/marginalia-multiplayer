@@ -1,0 +1,57 @@
+/* At the bottom of the window on every page that has him, below whatever scrolls. The width is
+   fixed, so that he stays in the same place whichever quote is shown. */
+.fermat {
+  display: flex;
+  box-sizing: border-box;
+  width: min(32rem, 100%);
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+}
+
+.fermat__quote {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-reading);
+  font-size: 1.0625rem;
+  font-style: italic;
+  text-wrap: balance;
+}
+
+/* An engraving by François de Poilly (1623-1693), in the public domain:
+   https://commons.wikimedia.org/wiki/File:Pierre_de_Fermat.png
+   Its light parts are a mask, so it is printed in the theme's own two colors: the lighter of page
+   and ink over the darker one, or a dark theme would show a negative. */
+.fermat__portrait {
+  flex: none;
+  width: 104px;
+  aspect-ratio: 360 / 439;
+  overflow: hidden;
+  border-radius: 50%;
+  background: light-dark(var(--color-ink), var(--color-bg));
+}
+
+.fermat__portrait::before {
+  display: block;
+  height: 100%;
+  background: light-dark(var(--color-bg), var(--color-ink));
+  content: '';
+  mask: url('../assets/fermat.jpg') center / cover luminance;
+}
+
+.join-page {
+  display: grid;
+  height: 100vh;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.join-page__main {
+  overflow-y: auto;
+}
+
+/* No room to spare. */
+@media (max-height: 30rem) {
+  .fermat {
+    display: none;
+  }
+}

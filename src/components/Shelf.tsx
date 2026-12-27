@@ -54,7 +54,7 @@ export function Shelf({ entries, loading, onRead, onImportCopy, onRemoveCopy }: 
           </li>
         ))}
       </ul>
-      {selected ? (
+      {selected && (
         <BookDetail
           key={selected.book.id}
           entry={selected}
@@ -62,10 +62,6 @@ export function Shelf({ entries, loading, onRead, onImportCopy, onRemoveCopy }: 
           onImportCopy={(file) => onImportCopy(selected.book, file)}
           onRemoveCopy={() => onRemoveCopy(selected.book)}
         />
-      ) : (
-        <p className="muted shelf__hint">
-          Select a book to see its details, or double-click it to read.
-        </p>
       )}
     </div>
   );

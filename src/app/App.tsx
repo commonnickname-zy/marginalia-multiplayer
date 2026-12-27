@@ -4,6 +4,7 @@ import { isApiError, type ApiClient } from '../api/client';
 import { AuthorColorsProvider, AuthorName } from '../components/AuthorName';
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
 import { ColorPicker } from '../components/ColorPicker';
+import { Fermat } from '../components/Fermat';
 import { Help } from '../components/Help';
 import { HeaderPanel } from '../components/HeaderPanel';
 import { helpIcon, membersIcon, signOutIcon } from '../components/icons';
@@ -183,6 +184,7 @@ export function App({
   return withColors(
     <SingleColumnShell
       header={renderHeader()}
+      footer={<Fermat />}
       notice={
         notice ??
         shelf.error ??
