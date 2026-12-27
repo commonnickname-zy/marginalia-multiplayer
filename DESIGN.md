@@ -147,7 +147,7 @@ Test a single note, two adjacent notes, many notes in one paragraph, a multi-lin
 2. The owner generates a one-use, high-entropy, time-limited invitation for a friend.
 3. The invitation URL uses a fragment such as `https://example.com/join#invite=SECRET` so the secret is not sent in the initial HTTP request or normal URL path/query logs. Client redeems it via `POST /api/invitations/redeem`, then removes the fragment from browser history immediately.
 4. On redemption, the friend chooses a pseudonym. Server creates the member and sets a random session in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Frontend and API should run on the **same origin**. Use an appropriate development-only cookie configuration for localhost.
-5. Later visits use the cookie silently. An owner can revoke a member and all their sessions. Lost browser sessions require a fresh invitation or owner-assisted re-entry; automated recovery is deferred.
+5. Later visits use the cookie silently. A session lasts until 90 days after the last visit. An owner can revoke a member and all their sessions. Lost browser sessions require a fresh invitation or owner-assisted re-entry; automated recovery is deferred.
 
 Use cryptographically secure random tokens (e.g., at least 256 bits). Store their hashes, not raw tokens. Expire invitations and sessions, and rate-limit redemption/write endpoints. Avoid tokens in analytics, query parameters, logs, and error messages. Do not store the session token in localStorage. Prevent CSRF on mutations with SameSite cookies, strict Origin checks, and JSON-only endpoints. Use parameterized SQL queries and validate access on **every** protected API route.
 
@@ -183,6 +183,7 @@ All responses JSON; consistent `{ error: { code, message } }` shape and meaningf
 | `GET` | `/api/images/:id` | A picture in a note; members of its library only |
 | `POST` | `/api/invitations` | Owner generates a new one-use invitation |
 | `GET` | `/api/members` | Owner: participant overview |
+| `PATCH` | `/api/members/:id` | Owner makes another member an owner, or takes that back; never their own role |
 | `POST` | `/api/members/:id/revoke` | Owner revokes a member/sessions |
 | `POST` | `/api/members/:id/sign-in-link` | Owner makes a one-use link that signs an existing member back in |
 | `GET` | `/api/library/export` | Owner exports metadata, notes, replies; **no EPUBs** |

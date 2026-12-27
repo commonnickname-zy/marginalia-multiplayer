@@ -154,14 +154,26 @@ describe('invitations and sessions', () => {
     expect((await call(world, 'GET', '/api/me', { cookie })).status).toBe(401);
   });
 
-  it('expires sessions after 30 days', async () => {
+  it('expires sessions 90 days after the last visit', async () => {
     const cookie = await newMember('Fleeting');
     const original = world.now.value;
+    const visit = (day: number) => {
+      world.now.value = new Date(original.getTime() + day * DAY_MS);
+      return call(world, 'GET', '/api/me', { cookie });
+    };
     try {
-      world.now.value = new Date(original.getTime() + 29 * DAY_MS);
-      expect((await call(world, 'GET', '/api/me', { cookie })).status).toBe(200);
-      world.now.value = new Date(original.getTime() + 31 * DAY_MS);
-      expect((await call(world, 'GET', '/api/me', { cookie })).status).toBe(401);
+      // At most once a day, so that most visits write nothing.
+      expect((await visit(0.5)).headers.get('Set-Cookie')).toBeNull();
+      for (const day of [89, 178]) {
+        const response = await visit(day);
+        expect(response.status).toBe(200);
+        // The same session, for the browser to keep for as long again.
+        expect(sessionCookieOf(response)).toBe(cookie);
+        expect(response.headers.get('Set-Cookie')).toContain(`Max-Age=${90 * 24 * 60 * 60}`);
+      }
+      const late = await visit(178 + 91);
+      expect(late.status).toBe(401);
+      expect(late.headers.get('Set-Cookie')).toBeNull();
     } finally {
       world.now.value = original;
     }

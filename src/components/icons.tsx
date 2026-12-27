@@ -64,6 +64,10 @@ export const keyIcon = icon(
     <path d="M11 12.5L20 3.5M16 7.5l3 3M13 10.5l2 2" />
   </>,
 );
+export const makeOwnerIcon = icon(<path d="M4.5 16L3 7l5 4 4-6 4 6 5-4-1.5 9zM5 20h14" />);
+export const unmakeOwnerIcon = icon(
+  <path d="M4.5 16L3 7l5 4 4-6 4 6 5-4-1.5 9zM5 20h14M4 3l16 18" />,
+);
 export const closeIcon = icon(<path d="M6 6l12 12M18 6L6 18" />);
 export const postIcon = icon(<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z" />);
 export const editIcon = icon(<path d="M4 20l1-4.5L16 4.5l3.5 3.5-11 11zM13.5 7l3.5 3.5" />);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LIMITS, exportFilename, type MemberOverview } from '../../shared/api';
+import { LIMITS, exportFilename, type MemberOverview, type Role } from '../../shared/api';
 import { AuthorName } from './AuthorName';
 import type { ApiClient } from '../api/client';
 import { describeError } from '../errors';
@@ -7,7 +7,7 @@ import { downloadJson } from '../library/download';
 import { Button } from './Button';
 import { ErrorMessage } from './ErrorMessage';
 import { IconButton } from './IconButton';
-import { downloadIcon, inviteIcon, keyIcon } from './icons';
+import { downloadIcon, inviteIcon, keyIcon, makeOwnerIcon, unmakeOwnerIcon } from './icons';
 import { accessLinkUrl } from '../app/invitationLink';
 
 const describe = (cause: unknown) =>
@@ -47,14 +47,55 @@ function LinkField({ id, label, link }: { id: string; label: string; link: NewLi
   );
 }
 
-/** Owner-only: issue one-use links, revoke members and download a backup. */
+function ConfirmRole({
+  member,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  member: MemberOverview;
+  busy: boolean;
+  onConfirm: (role: Role) => void;
+  onCancel: () => void;
+}) {
+  const promote = member.role !== 'owner';
+  const boxRef = useRef<HTMLDivElement>(null);
+  // Brings the question into view in a long list, with the harmless answer ready.
+  useEffect(() => boxRef.current?.querySelector('button')?.focus(), []);
+  return (
+    <div
+      ref={boxRef}
+      className="members__invite"
+      role="group"
+      aria-label={`Role of ${member.pseudonym}`}
+    >
+      <p>
+        {promote
+          ? `${member.pseudonym} will be able to do all you can: invite and revoke people, download everyone's notes, and make sign-in links, which can be used to sign in as anyone. That includes revoking you.`
+          : `${member.pseudonym} will no longer be able to manage members or download the library. Their notes stay.`}
+      </p>
+      <div className="panel__actions">
+        <Button variant="quiet" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button disabled={busy} onClick={() => onConfirm(promote ? 'owner' : 'member')}>
+          {promote ? 'Yes, make owner' : 'Yes, make member'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Owner-only: issue one-use links, change roles, revoke members and download a backup. */
 export function MembersPanel({ api, selfId, download = downloadJson }: MembersPanelProps) {
   const [members, setMembers] = useState<MemberOverview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [invite, setInvite] = useState<NewLink | null>(null);
   const [signIn, setSignIn] = useState<(NewLink & { memberId: string }) | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string; what: 'revoke' | 'role' } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -102,6 +143,20 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
       await api.revokeMember(member.id);
       setConfirming(null);
       setSignIn((link) => (link?.memberId === member.id ? null : link));
+      await load();
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setRole = async (member: MemberOverview, role: Role) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setRole(member.id, role);
+      setConfirming(null);
       await load();
     } catch (cause) {
       setError(describe(cause));
@@ -191,7 +246,7 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
               </span>
               {!member.revokedAt && (
                 <span className="members__actions">
-                  {confirming === member.id ? (
+                  {confirming?.id === member.id && confirming.what === 'revoke' ? (
                     <>
                       <Button disabled={busy} onClick={() => void revoke(member)}>
                         Confirm: revoke {member.pseudonym}
@@ -210,13 +265,39 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
                         onClick={() => void createSignInLink(member.id)}
                       />
                       {member.id !== selfId && (
-                        <Button variant="quiet" onClick={() => setConfirming(member.id)}>
-                          Revoke {member.pseudonym}
-                        </Button>
+                        <>
+                          <IconButton
+                            icon={member.role === 'owner' ? unmakeOwnerIcon : makeOwnerIcon}
+                            label={
+                              member.role === 'owner'
+                                ? `Make ${member.pseudonym} an ordinary member`
+                                : `Make ${member.pseudonym} an owner`
+                            }
+                            data-tooltip={
+                              member.role === 'owner' ? 'Make an ordinary member' : 'Make an owner'
+                            }
+                            disabled={busy}
+                            onClick={() => setConfirming({ id: member.id, what: 'role' })}
+                          />
+                          <Button
+                            variant="quiet"
+                            onClick={() => setConfirming({ id: member.id, what: 'revoke' })}
+                          >
+                            Revoke {member.pseudonym}
+                          </Button>
+                        </>
                       )}
                     </>
                   )}
                 </span>
+              )}
+              {confirming?.id === member.id && confirming.what === 'role' && (
+                <ConfirmRole
+                  member={member}
+                  busy={busy}
+                  onConfirm={(role) => void setRole(member, role)}
+                  onCancel={() => setConfirming(null)}
+                />
               )}
               {signIn?.memberId === member.id && (
                 <LinkField

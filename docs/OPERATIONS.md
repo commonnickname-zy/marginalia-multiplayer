@@ -55,14 +55,20 @@ The log holds the method, path and error message, never a body, header or token.
 
 ## Owner recovery checklist
 
+There are no passwords. Used links are worthless, so nothing is lost with them. The ways back in, in this order:
+
 1. If another owner can still sign in, they make you a sign-in link in Members.
 2. Otherwise run `node scripts/bootstrap-owner.mjs --local --member "Your pseudonym"` (or `--remote --origin https://your-domain`) and open the link it prints. Without `--member` it makes an invitation for a new owner with a new pseudonym.
 3. Confirm the header shows your name and Members opens.
 4. Revoke any member whose invitation or session may have leaked.
 
+The command works on any computer: clone the repository, `npm install`, `npx wrangler login`, then run it. So **the Cloudflare account is the master key**. Protect it with two-factor authentication and keep its recovery codes somewhere safe. A second owner, on another device, is the other safeguard.
+
 ## A member who lost their session
 
 Members, then the key beside their name (owner only). Send the link privately: it signs whoever opens it in as that member. It works once and for 24 hours. If it went to the wrong place, make another, which cancels it. An owner can make one for themselves to sign in on a second device.
+
+A browser stays signed in until 90 days after its last visit, unless its site data is cleared.
 
 ## Known dependency risk
 

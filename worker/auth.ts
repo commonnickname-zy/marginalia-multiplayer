@@ -3,12 +3,14 @@ import { HttpError, type Clock, type Env } from './http';
 import { consume, LIMITS } from './rateLimit';
 import { hashToken } from './tokens';
 
-export const SESSION_DAYS = 30;
+/** Counted from the last visit: see `renewSession`. */
+export const SESSION_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The authenticated caller. Always derived from the session, never from the request body. */
 export interface Principal {
   sessionId: string;
+  sessionExpires: string;
   memberId: string;
   libraryId: string;
   pseudonym: string;
@@ -56,6 +58,7 @@ export function readSessionToken(request: Request, env: Env): string | null {
 
 interface PrincipalRow {
   session_id: string;
+  expires_at: string;
   member_id: string;
   library_id: string;
   pseudonym: string;
@@ -71,7 +74,7 @@ export async function authenticate(
   const token = readSessionToken(request, env);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT s.id AS session_id, m.id AS member_id, m.library_id, m.pseudonym, m.role, m.color
+    `SELECT s.id AS session_id, s.expires_at, m.id AS member_id, m.library_id, m.pseudonym, m.role, m.color
        FROM session s JOIN member m ON m.id = s.member_id
       WHERE s.token_hash = ?1 AND s.revoked_at IS NULL AND s.expires_at > ?2
         AND m.revoked_at IS NULL`,
@@ -81,12 +84,32 @@ export async function authenticate(
   if (!row) return null;
   return {
     sessionId: row.session_id,
+    sessionExpires: row.expires_at,
     memberId: row.member_id,
     libraryId: row.library_id,
     pseudonym: row.pseudonym,
     role: row.role,
     color: row.color,
   };
+}
+
+/**
+ * Starts the session's time anew, so that only a browser left unused for that long is signed out.
+ * Returns the headers that tell the browser, which are none if this was done within the last day.
+ */
+export async function renewSession(
+  request: Request,
+  env: Env,
+  clock: Clock,
+  principal: Principal,
+): Promise<Record<string, string>> {
+  const token = readSessionToken(request, env);
+  const expires = sessionExpiry(clock());
+  if (!token || expires.getTime() - Date.parse(principal.sessionExpires) < DAY_MS) return {};
+  await env.DB.prepare('UPDATE session SET expires_at = ?1 WHERE id = ?2 AND revoked_at IS NULL')
+    .bind(expires.toISOString(), principal.sessionId)
+    .run();
+  return { 'Set-Cookie': sessionCookie(env, token) };
 }
 
 export async function requireMember(request: Request, env: Env, clock: Clock): Promise<Principal> {

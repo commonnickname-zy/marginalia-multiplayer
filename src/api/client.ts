@@ -20,6 +20,7 @@ import type {
   MemberOverview,
   MembersResponse,
   MeResponse,
+  Role,
 } from '../../shared/api';
 
 export type ApiFailureCode = ApiErrorCode | 'network' | 'unexpected_response';
@@ -56,6 +57,8 @@ export interface ApiClient {
   createInvitation(expiresInDays?: number): Promise<CreateInvitationResponse['invitation']>;
   listMembers(): Promise<MemberOverview[]>;
   revokeMember(memberId: string): Promise<void>;
+  /** Owner only, and not for oneself. */
+  setRole(memberId: string, role: Role): Promise<void>;
   /** Owner only. Cancels the member's earlier unused link. */
   createSignInLink(memberId: string): Promise<CreateInvitationResponse['invitation']>;
   /** Owner only: everything shared in the library, without any EPUB bytes. */
@@ -208,6 +211,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listMembers: async () => (await call<MembersResponse>('GET', '/api/members')).members,
     revokeMember: (memberId) =>
       call<void>('POST', `/api/members/${encodeURIComponent(memberId)}/revoke`),
+    setRole: (memberId, role) =>
+      call<void>('PATCH', `/api/members/${encodeURIComponent(memberId)}`, { role }),
     createSignInLink: async (memberId) =>
       (
         await call<CreateInvitationResponse>(

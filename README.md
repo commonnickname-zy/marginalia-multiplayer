@@ -95,10 +95,11 @@ npm run db:bootstrap -- --member "Pseudonym"
 ### How access works
 
 - The invitation token is 256 bits of randomness carried in the URL fragment (never sent to a server until you press Join, and removed from the address bar immediately). Only its SHA-256 is stored.
-- Joining creates a member and an opaque session id (30 days, revocable). Only the session's hash is stored. The cookie is `HttpOnly`, `SameSite=Strict` and, when deployed over HTTPS, `Secure` with the `__Host-` prefix. Local HTTP development uses a plain `session` cookie instead (`DEV_INSECURE_COOKIES`, passed only by `dev:api`).
+- Joining creates a member and an opaque session id (it lasts until 90 days after the last visit, and can be revoked). Only the session's hash is stored. The cookie is `HttpOnly`, `SameSite=Strict` and, when deployed over HTTPS, `Secure` with the `__Host-` prefix. Local HTTP development uses a plain `session` cookie instead (`DEV_INSECURE_COOKIES`, passed only by `dev:api`).
 - A sign-in link (`/join#signin=<token>`) brings back an existing member, with their name, role, color and notes. An owner makes it in **Members**; it works once, for 24 hours, and a new one cancels the last. The link names the member, so whoever opens it is signed in as them. It is stored and redeemed like an invitation, and is refused once the member is revoked. Sessions they have elsewhere stay valid.
 - The browser remembers who was last signed in (pseudonym, role and library name, no credential) so local books open during an outage. Signing out, or the server ending the session, forgets it.
 - Every `/api` route except redeeming an invitation requires a valid session; authorship is derived from the session, never from the request. State-changing requests must come from the app's own origin and carry JSON.
+- An owner can make another member an owner, and take it back, in **Members**. Owners can do everything to each other, including signing in as one another through a sign-in link. Nobody changes their own role, so an owner always remains.
 - Pseudonyms are unique within a library, case-insensitively, and stay reserved after a member is revoked.
 - The Worker serves only `/api/*`; the built app is served from the same origin as static assets.
 

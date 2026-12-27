@@ -83,6 +83,26 @@ describe('MembersPanel', () => {
     expect(screen.queryByRole('button', { name: /sign-in link for <b>/ })).toBeNull();
   });
 
+  it('makes a member an owner only after saying what that means', async () => {
+    const { api, user } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Make Heron an owner' }));
+    const question = screen.getByRole('group', { name: 'Role of Heron' });
+    expect(question).toHaveTextContent('sign in as anyone');
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(api.setRole).not.toHaveBeenCalled();
+
+    api.listMembers.mockResolvedValue(members.map((m) => ({ ...m, role: 'owner' as const })));
+    await user.click(screen.getByRole('button', { name: 'Make Heron an owner' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, make owner' }));
+    expect(api.setRole).toHaveBeenCalledExactlyOnceWith('m-1', 'owner');
+
+    await user.click(await screen.findByRole('button', { name: 'Make Heron an ordinary member' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, make member' }));
+    expect(api.setRole).toHaveBeenLastCalledWith('m-1', 'member');
+    // Not for oneself, nor for someone revoked.
+    expect(screen.queryByRole('button', { name: /Make (Hostess|<b>)/ })).toBeNull();
+  });
+
   it('puts away the sign-in link of a member who is then revoked', async () => {
     const { user } = setup();
     await user.click(await screen.findByRole('button', { name: 'Create sign-in link for Heron' }));

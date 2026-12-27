@@ -1,6 +1,7 @@
 import {
   LIMITS,
   parseCreateInvitationRequest,
+  parseSetRoleRequest,
   type CreateInvitationResponse,
   type MemberOverview,
   type MembersResponse,
@@ -115,6 +116,37 @@ export async function listMembers(request: Request, env: Env, clock: Clock): Pro
   }));
   const body: MembersResponse = { members };
   return json(body);
+}
+
+/**
+ * Makes another member an owner, or an owner an ordinary member. Nobody changes their own role, and
+ * whoever changes another's must still be an owner when it is written: so one owner always remains,
+ * even if two of them demote each other at the same moment.
+ */
+export async function setRole(
+  request: Request,
+  env: Env,
+  clock: Clock,
+  memberId: string,
+): Promise<Response> {
+  const principal = await requireOwnerToWrite(request, env, clock);
+  const parsed = parseSetRoleRequest(await readJson(request));
+  if (!parsed.ok) throw new HttpError(400, 'invalid_request', parsed.message);
+  if (memberId === principal.memberId) {
+    throw new HttpError(400, 'invalid_request', 'Only another owner can change your role.');
+  }
+  const { meta } = await env.DB.prepare(
+    `UPDATE member SET role = ?1
+      WHERE id = ?2 AND library_id = ?3 AND revoked_at IS NULL
+        AND EXISTS (SELECT 1 FROM member
+                     WHERE id = ?4 AND role = 'owner' AND revoked_at IS NULL)`,
+  )
+    .bind(parsed.value.role, memberId, principal.libraryId, principal.memberId)
+    .run();
+  if (meta.changes !== 1) {
+    throw new HttpError(404, 'not_found', 'There is no such member, or they were revoked.');
+  }
+  return noContent();
 }
 
 /** Revokes a member and every session they hold. Scoped to the owner's own library. */

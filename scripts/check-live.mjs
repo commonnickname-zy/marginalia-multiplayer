@@ -24,6 +24,7 @@ export const PRIVATE_ROUTES = [
   ['GET', `/api/images/${ID}`],
   ['POST', '/api/invitations'],
   ['GET', '/api/members'],
+  ['PATCH', `/api/members/${ID}`],
   ['POST', `/api/members/${ID}/revoke`],
   ['POST', `/api/members/${ID}/sign-in-link`],
 ];

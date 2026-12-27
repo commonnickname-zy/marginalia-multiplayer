@@ -28,6 +28,10 @@ export interface RedeemRequest {
   pseudonym?: string;
 }
 
+export interface SetRoleRequest {
+  role: Role;
+}
+
 export interface SetColorRequest {
   color: string;
 }
@@ -334,6 +338,13 @@ export function parseRedeemRequest(body: unknown): Parsed<RedeemRequest> {
   const pseudonym = parsePseudonym(body['pseudonym']);
   if (!pseudonym.ok) return pseudonym;
   return { ok: true, value: { token, pseudonym: pseudonym.value } };
+}
+
+export function parseSetRoleRequest(body: unknown): Parsed<SetRoleRequest> {
+  if (!isRecord(body)) return fail('Expected a JSON object.');
+  const { role } = body;
+  if (role !== 'owner' && role !== 'member') return fail('role must be owner or member.');
+  return { ok: true, value: { role } };
 }
 
 export function parseSetColorRequest(body: unknown): Parsed<SetColorRequest> {

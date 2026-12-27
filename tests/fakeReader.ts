@@ -204,6 +204,7 @@ export function fakeApi(me: MeResponse = readerMe) {
     })),
     listMembers: vi.fn<ApiClient['listMembers']>(async () => []),
     revokeMember: vi.fn<ApiClient['revokeMember']>(async () => undefined),
+    setRole: vi.fn<ApiClient['setRole']>(async () => undefined),
     createSignInLink: vi.fn<ApiClient['createSignInLink']>(async () => ({
       id: 'invitation-2',
       token: 'S'.repeat(43),

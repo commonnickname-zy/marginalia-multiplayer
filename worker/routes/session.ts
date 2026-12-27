@@ -10,6 +10,7 @@ import {
   authenticate,
   clearedSessionCookie,
   readSessionToken,
+  renewSession,
   requireMember,
   requireMemberToWrite,
   sessionCookie,
@@ -180,7 +181,11 @@ async function signBackIn(env: Env, attempt: Attempt): Promise<void> {
   if (started?.meta.changes !== 1) throw invalidLink('sign-in link');
 }
 
-async function describeSelf(env: Env, principal: Principal): Promise<Response> {
+async function describeSelf(
+  env: Env,
+  principal: Principal,
+  headers: HeadersInit = {},
+): Promise<Response> {
   const member: MemberDto = {
     id: principal.memberId,
     pseudonym: principal.pseudonym,
@@ -188,11 +193,13 @@ async function describeSelf(env: Env, principal: Principal): Promise<Response> {
     ...(principal.color ? { color: principal.color } : {}),
   };
   const body: MeResponse = { member, library: await loadLibrary(env, principal.libraryId) };
-  return json(body);
+  return json(body, 200, headers);
 }
 
+/** The app asks this whenever it is opened, which makes it the place to renew the session. */
 export async function getMe(request: Request, env: Env, clock: Clock): Promise<Response> {
-  return describeSelf(env, await requireMember(request, env, clock));
+  const principal = await requireMember(request, env, clock);
+  return describeSelf(env, principal, await renewSession(request, env, clock, principal));
 }
 
 /** Changes the caller's own colour; nobody can change another member's. */
