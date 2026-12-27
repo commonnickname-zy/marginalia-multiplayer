@@ -1,12 +1,5 @@
-- Fermat recommendation in banner?
-
 - "The server sent an unexpected reply" - what reply? show more info
-
-
-- new comments notifications
-
-
 - vertical/horizontal header adjustments
 
-
 - managing bookshelves?
+- new comments notifications
