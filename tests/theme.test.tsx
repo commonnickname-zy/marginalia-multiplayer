@@ -74,6 +74,7 @@ describe('the bundled themes', () => {
 
   it('each have their licence with them', () => {
     const titles = licences
+      .replaceAll('\r', '') // Git may check it out with Windows line ends
       .split(/^=+$/m)
       .join('\n')
       .split('\n')

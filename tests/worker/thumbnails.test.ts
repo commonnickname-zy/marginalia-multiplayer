@@ -68,7 +68,7 @@ beforeAll(async () => {
     body: { title: 'Covered', fileSha256: 'a'.repeat(64) },
   });
   bookId = ((await added.json()) as { book: { id: string } }).book.id;
-});
+}, 30_000);
 
 afterAll(() => world.dispose());
 

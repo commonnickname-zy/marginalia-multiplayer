@@ -1,5 +1,6 @@
 // The built app, served by the Worker with the headers from public/_headers, on one origin: this is
 // what a deployment serves. (Stage 7 repeats the essentials against the real Cloudflare edge.)
+import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { PRODUCTION_ORIGIN, expect, joinAsMember, test } from '../fixtures';
 import {
@@ -39,6 +40,13 @@ const directives = (policy: string): Map<string, string[]> =>
       .filter((parts) => parts[0])
       .map(([name, ...values]) => [name!, values] as const),
   );
+
+test('the check of a live deployment passes', () => {
+  const output = execFileSync('node', ['scripts/check-live.mjs', PRODUCTION_ORIGIN], {
+    encoding: 'utf8',
+  });
+  expect(output).toContain('All good.');
+});
 
 test.describe('security headers on the built app', () => {
   test('the app shell is served with a strict CSP and hardening headers', async ({ request }) => {

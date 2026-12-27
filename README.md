@@ -112,7 +112,7 @@ A failure that is not the reader's doing shows a line of details under the messa
 
 ### When a Cloudflare account is needed
 
-Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangler.toml`, `wrangler d1 migrations apply DB --remote`, `node scripts/bootstrap-owner.mjs --remote --origin https://your-domain` and `wrangler deploy`. Wrangler is pinned to 4.86.0 because newer releases require Node 22.
+Only to deploy (Stage 7): `docs/CLOUDFLARE_SETUP.md` has the steps and the decisions to make first. `node scripts/check-live.mjs https://your-domain` checks a deployment from outside. Wrangler is pinned to 4.86.0 because newer releases require Node 22.
 
 ## Layout
 
@@ -129,7 +129,7 @@ Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangl
 - `src/theme`: turns a VS Code theme into this app's colours, applies it and remembers the choice.
 - `src/storage`: IndexedDB schema and migrations (v2: `shelf`, `books`, `preferences`).
 - `tests/`: Vitest tests (`tests/worker` runs the Worker against a real in-memory D1 via Miniflare). `e2e/`: Playwright tests and fixtures; `e2e/backend.mjs` seeds a throwaway D1 so each test gets its own library.
-- `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `build-themes.mjs` (the bundled themes), `dev-api.mjs`, `bootstrap-owner.mjs`.
+- `scripts/`: `build-fixture-epub.mjs` (synthetic test EPUB), `build-themes.mjs` (the bundled themes), `dev-api.mjs`, `bootstrap-owner.mjs`, `check-live.mjs` (checks a deployment).
 
 ## Test fixtures
 

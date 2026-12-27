@@ -9,11 +9,34 @@ export interface NoteImage extends ImageDto {
   bytes: Uint8Array;
 }
 
+// The free plan of Workers allows 10 ms of computing per request. The obvious ways, `Uint8Array.from`
+// with a mapping and binding the bytes themselves (which D1 sends as a JSON list of numbers), take
+// more than that for a single full-size picture. These take about a tenth.
+
+function fromBase64(data: string): Uint8Array {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
+const HEX = new TextEncoder().encode('0123456789ABCDEF');
+
+/** For `unhex()` in SQL. */
+function toHex(bytes: Uint8Array): string {
+  const digits = new Uint8Array(bytes.length * 2);
+  for (let i = 0; i < bytes.length; i++) {
+    digits[2 * i] = HEX[bytes[i]! >> 4]!;
+    digits[2 * i + 1] = HEX[bytes[i]! & 15]!;
+  }
+  return new TextDecoder().decode(digits);
+}
+
 /** Goes by the bytes, not by what the request says about them. */
 export function decodeImage({ id, type, data }: ImageUpload): NoteImage {
   let bytes: Uint8Array;
   try {
-    bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    bytes = fromBase64(data);
   } catch {
     throw new HttpError(400, 'invalid_request', 'A picture is not valid base64.');
   }
@@ -42,7 +65,7 @@ export const insertImages = (
   images.map((picture) =>
     env.DB.prepare(
       `INSERT INTO comment_image (id, comment_id, position, type, width, height, data)
-       SELECT ?1, id, ?2, ?3, ?4, ?5, ?6 FROM comment
+       SELECT ?1, id, ?2, ?3, ?4, ?5, unhex(?6) FROM comment
         WHERE id = ?7 AND version = ?8 AND deleted_at IS NULL`,
     ).bind(
       picture.id,
@@ -50,7 +73,7 @@ export const insertImages = (
       picture.type,
       picture.width,
       picture.height,
-      picture.bytes,
+      toHex(picture.bytes),
       commentId,
       version,
     ),

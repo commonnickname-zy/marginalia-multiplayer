@@ -2,6 +2,17 @@ name = "shared-marginalia"
 main = "worker/index.ts"
 compatibility_date = "2026-04-01"
 
+# One public address: no separate one for each uploaded version. With an own domain, set workers_dev
+# to false once it works.
+workers_dev = true
+preview_urls = false
+
+# Keeps the Worker's own log lines (server errors with their reference) for a few days. Cloudflare's
+# record of every request stays off: it holds the readers' IP addresses.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 # The built SPA is served from the same origin as the API. Only /api/* runs the Worker.
 [assets]
 directory = "./dist"

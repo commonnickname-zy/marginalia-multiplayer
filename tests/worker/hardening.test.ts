@@ -8,6 +8,7 @@ import type {
   MemberOverview,
 } from '../../shared/api';
 import { routes } from '../../worker';
+import { PRIVATE_ROUTES } from '../../scripts/check-live.mjs';
 import { LIMITS } from '../../worker/rateLimit';
 import { call, createWorld, invite, join, seedLibrary, sha, type World } from './helpers';
 
@@ -86,6 +87,18 @@ describe('a fault in the server', () => {
   it('has no reference when the request was simply refused', async () => {
     const response = await call(world, 'GET', '/api/me');
     expect(((await response.json()) as ApiErrorBody).error).not.toHaveProperty('reference');
+  });
+});
+
+describe('the check of a live deployment', () => {
+  it('knows every private route', () => {
+    const matching = routes.map((route) =>
+      PRIVATE_ROUTES.filter(
+        ([method, path]) => method === route.method && route.pattern.test(path),
+      ),
+    );
+    expect(matching.map((found) => found.length)).toEqual(routes.map((r) => (r.public ? 0 : 1)));
+    expect(PRIVATE_ROUTES).toHaveLength(matching.flat().length);
   });
 });
 

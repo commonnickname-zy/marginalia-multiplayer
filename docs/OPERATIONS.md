@@ -46,7 +46,7 @@ Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-
 
 Ask for the line under the error message (the button beside it copies it). How to read it:
 
-- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference; the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
+- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference (on Cloudflare: Workers & Pages, shared-marginalia, Logs, kept for up to 7 days); the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
 - **Another `HTTP 5xx`, with a page, an `error code` or an empty reply**: the Worker did not answer. On Cloudflare the page's title or code says why, and the ray id finds the request in the dashboard. Locally it means that `npm run dev:api` is not running: Vite answers `HTTP 500 Internal Server Error · empty reply`.
 - **`HTTP 200 · text/html`**: something else answered in place of the API, such as a sign-in page of the network.
 - **`TypeError: Failed to fetch`**: the request never reached a server.
@@ -66,8 +66,10 @@ Members, then the key beside their name (owner only). Send the link privately: i
 
 ## Known dependency risk
 
-`npm audit` reports `@xmldom/xmldom` (via `epubjs@0.3.93`). It parses only the EPUB a reader chose on their own device, with scripts disabled, so the exposure is limited to that reader's tab (DoS-style). The fix needs `epubjs@0.4.x`, a breaking change not attempted in this stage.
+Of the packages that reach the browser, `npm audit --omit=dev` reports only `@xmldom/xmldom` (via `epubjs@0.3.93`). It parses only the EPUB a reader chose on their own device, with scripts disabled, so the exposure is limited to that reader's tab (DoS-style). The fix needs `epubjs@0.4.x`, a breaking change not attempted in this stage.
+
+The other reports are about tools that only run on a developer's machine (Wrangler, Vitest, jsdom). Do not open untrusted pages while `npm run dev` or `npm run dev:api` is running.
 
 ## Stage 7 deploy runbook (not yet executed)
 
-See README, "When a Cloudflare account is needed". Add a real-edge check of headers, cookies (`__Host-session`), rate limits and export before inviting anyone.
+`docs/CLOUDFLARE_SETUP.md`. Rehearsed locally on a clean copy; what differs on Cloudflare's side is to be recorded here.
