@@ -4,7 +4,7 @@ import { CH1_FIRST, importFixture, renderedText, selectParagraph } from './helpe
 
 const LONG_TITLE = 'A Very Long Book Title, as Light Novels Have: Volume 11, Canto I, '.repeat(3);
 
-for (const width of [1280, 1440, 1920]) {
+for (const width of [1000, 1280, 1440, 1920]) {
   test(`the header stays on one row for a long book title at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
@@ -64,7 +64,7 @@ test('header buttons are icons that explain themselves on hover', async ({ page 
   };
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shared Marginalia');
-  await check(['Add EPUB', 'Theme', 'Members', 'Sign out']);
+  await check(['Add EPUB', 'Theme', 'Members', 'Help', 'Sign out']);
   await openFixture(page);
   await expect(page.getByRole('banner')).not.toContainText('Shared Marginalia');
   await check([
@@ -74,8 +74,27 @@ test('header buttons are icons that explain themselves on hover', async ({ page 
     'Reader settings',
     'Theme',
     'Members',
+    'Help',
     'Sign out',
   ]);
+});
+
+test('help explains what cannot be seen, on the shelf and over a book', async ({ page }) => {
+  const readHelp = async () => {
+    await page.getByRole('button', { name: 'Help', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Help' });
+    await expect(panel).toContainText('Select text in the book');
+    await expect(panel).toContainText('Click your name');
+    const place = (await panel.boundingBox())!;
+    expect(place.x + place.width).toBeLessThanOrEqual(1440);
+    expect(place.y + place.height).toBeLessThanOrEqual(900);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  };
+  await page.goto('/');
+  await readHelp();
+  await openFixture(page);
+  await readHelp();
 });
 
 test('the members window opens over the book and leaves the place in it alone', async ({

@@ -4,8 +4,9 @@ import { isApiError, type ApiClient } from '../api/client';
 import { AuthorColorsProvider, AuthorName } from '../components/AuthorName';
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
 import { ColorPicker } from '../components/ColorPicker';
+import { Help } from '../components/Help';
 import { HeaderPanel } from '../components/HeaderPanel';
-import { membersIcon, signOutIcon } from '../components/icons';
+import { helpIcon, membersIcon, signOutIcon } from '../components/icons';
 import { MembersPanel } from '../components/MembersPanel';
 import { Shelf } from '../components/Shelf';
 import { SignOut } from '../components/SignOut';
@@ -138,6 +139,9 @@ export function App({
                 <MembersPanel api={api} selfId={me.member.id} />
               </HeaderPanel>
             )}
+            <HeaderPanel icon={helpIcon} label="Help" width={400}>
+              <Help />
+            </HeaderPanel>
             <HeaderPanel icon={signOutIcon} label="Sign out" width={288}>
               <SignOut isOwner={isOwner} onSignOut={signOut} />
             </HeaderPanel>

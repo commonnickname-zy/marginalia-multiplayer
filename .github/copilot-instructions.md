@@ -11,7 +11,7 @@ This is **Shared Marginalia**, a private, desktop-first EPUB reading room for fe
 
 ## Non-negotiable invariants
 
-- **NEVER upload or serve EPUB file bytes.** EPUBs are selected by readers and stored locally in their browsers. The shared server stores only library metadata and annotation data (including deliberately shared quotations and small pictures pasted into notes), plus one small cover picture per book.
+- **NEVER upload or serve EPUB file bytes.** EPUBs are selected by readers and stored locally in their browsers. The shared server stores only library metadata and annotation data (including deliberately shared quotations and small pictures pasted into notes), plus one small cover picture per book. (`DESIGN.md` Stage 8 plans an explicit, per-book choice to share a file; until that stage is requested, this rule has no exception.)
 - Verify exact EPUB identity using a client-computed SHA-256 of the whole file. No fuzzy edition matching in MVP.
 - Passage anchors are EPUB CFI ranges. Pixel coordinates are computed from the *currently rendered* range; never persisted as source-of-truth.
 - Margin previews must be visually aligned with selected passages and expand to a floating discussion overlay. Handle iframe-to-viewport coordinates and reflow explicitly.

@@ -68,7 +68,7 @@ body {
 
 /* The book title gives way. Its full length would otherwise push the rest onto a second row. */
 .app-file--book {
-  flex: 1 1 20rem;
+  flex: 1 1 10rem;
 }
 
 .app-sidebar {

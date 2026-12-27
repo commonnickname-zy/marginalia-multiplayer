@@ -2,14 +2,14 @@
 
 **Status:** Proposed · **Target:** desktop-browser MVP · **Audience:** developer and GitHub Copilot in VS Code
 
-> **One-sentence goal:** Build a private, asynchronous reading room for fewer than ten friends: a virtual bookshelf of EPUB titles, with each participant supplying their own identical EPUB file and seeing short, passage-aligned marginal notes that expand into discussion threads.
+> **One-sentence goal:** Build a private, asynchronous reading room for fewer than ten friends: a virtual bookshelf of EPUB titles, with each participant supplying their own identical EPUB file (or, from Stage 8, reading one that a member chose to share with the group) and seeing short, passage-aligned marginal notes that expand into discussion threads.
 
 ## 1. Product contract
 
 ### Core experience
 
 1. A participant opens a private library and sees a shelf of books, even for books they have not imported locally.
-2. On opening a book for the first time, they select their own `.epub` file. The browser calculates its SHA-256 fingerprint and verifies it against the library entry. **Never upload the EPUB file to the server.**
+2. On opening a book for the first time, they select their own `.epub` file. The browser calculates its SHA-256 fingerprint and verifies it against the library entry. **The EPUB file is not uploaded**, unless the member adding the book explicitly chooses to share it with the group (Stage 8; until then there is no way to).
 3. The app renders the book as a comfortable, continuously scrolling, single-column reading surface, with a separate wide right margin.
 4. A participant selects a text passage and writes a note. The text is highlighted, and a **short preview is physically aligned beside the selected passage**. The preview shows a pseudonym, an excerpt, and a reply count.
 5. Clicking or keyboard-activating a preview opens a floating discussion overlay, where participants can read the full note, reply, and return to reading without losing their place.
@@ -20,16 +20,16 @@
 
 - Intended scale: one library, fewer than ten trusted participants, multiple books. Keep the data model extensible to more libraries, but do not implement multi-library UI now.
 - The app can be hosted continuously by an inexpensive/static or serverless platform; no friend's computer must stay online.
-- The EPUB and its internal assets stay in the browser. Server data may include book metadata, an EPUB hash, selected quotations/context for shared notes, pseudonyms, comments, and small pictures that members paste into them.
+- The EPUB and its internal assets stay in the browser, except for a book whose file a member deliberately shared (Stage 8). Other server data may include book metadata, an EPUB hash, selected quotations/context for shared notes, pseudonyms, comments, and small pictures that members paste into them.
 - No publicly readable shelf, notes, or API. An unguessable invitation is needed for membership; a verified session is needed for normal requests.
 - Pseudonymity means no required real identity. It does **not** promise anonymity from the hosting provider, network, or another person who recognizes someone's writing.
 - The first version requires an internet connection to sync comments, but should allow a previously imported EPUB to be read without the backend.
-- Reading progress, font settings, and EPUB blobs remain **local by default** and are not published to the group.
+- Reading progress and font settings remain local and are not published to the group. EPUB blobs are **local by default**: a file leaves the browser only through an explicit choice, made per book (Stage 8).
 - Reflowable, non-DRM EPUB files are in scope. DRM-protected and fixed-layout EPUBs are not MVP requirements.
 
 ### Explicitly out of scope for the MVP
 
-Simultaneous co-reading, chat presence, WebSockets, CRDTs, collaborative editing of the EPUB itself, federated/P2P sync, offline queuing of *shared* comments, uploading EPUBs or covers (thumbnails are added in Stage 6.5), native apps, mobile/e-ink polish, full-text search, end-to-end encryption, automated account recovery, and public discovery.
+Simultaneous co-reading, chat presence, WebSockets, CRDTs, collaborative editing of the EPUB itself, federated/P2P sync, offline queuing of *shared* comments, uploading EPUBs (planned as Stage 8) or covers (thumbnails are added in Stage 6.5), native apps, mobile/e-ink polish, full-text search, end-to-end encryption, automated account recovery, and public discovery.
 
 ## 2. Experience / desktop layout
 
@@ -66,9 +66,10 @@ Simultaneous co-reading, chat presence, WebSockets, CRDTs, collaborative editing
 | EPUB engine | EPUB.js (`epubjs`) | Reflowable EPUB, CFI selection/ranges, highlight API, scrolling |
 | Reader wrapper | Evaluate `react-reader` / `EpubView` in Stage 1 | Quick start; use EPUB.js directly if wrapper blocks geometry/lifecycle control |
 | Styling | Plain CSS / CSS modules | Avoid unnecessary UI framework dependency |
-| Local data | IndexedDB (optionally via `idb`) | EPUB Blobs, hash mappings, progress, settings, local prototype notes |
+| Local data | IndexedDB (optionally via `idb`) | EPUB Blobs, hash mappings, progress, settings |
 | API | Cloudflare Worker, same origin as frontend | Tiny persistent backend; minimal CORS/cookie complexity |
 | Server database | Cloudflare D1 (SQLite) + SQL migrations | Book metadata, membership, invitations, threads |
+| Book files (Stage 8) | Cloudflare R2, private bucket, reached only through the Worker | D1 rows are limited to 2 MB, too small for books |
 | Tests | Vitest + React Testing Library + Playwright | Unit, integration, real-browser reading interactions |
 
 **Architecture rule:** keep EPUB rendering and annotations behind small, documented interfaces. Do not tightly couple the margin UI to internal EPUB.js DOM structures beyond one adapter.
@@ -86,15 +87,18 @@ Browser (React SPA)                            Hosted service (Worker + D1)
                     EPUB bytes NEVER cross this boundary ─X─►
 ```
 
+From Stage 8, the bytes of a book may cross it in one case: a member chose to share that book's file. They go to a private R2 bucket behind the same Worker, and only to signed-in members of that library.
+
 ## 4. Domain model
 
 Use stable IDs (UUIDs or equivalent) and ISO-8601 timestamps on the wire. Database storage may use suitable SQLite representations. Define TypeScript types and validation schemas in one shared package/module.
 
-- **Library:** `id`, `name`, `createdAt`. One library in the initial UI.
+- **Library** (what members see as the shelf): `id`, `name`, `createdAt`, and from Stage 8 `fileSharing` (`everyone` | `owners`). One library in the initial UI.
 - **Member:** `id`, `libraryId`, `pseudonym`, `role` (`owner` | `member`), `revokedAt?`. Server decides the author from the session, never from a client-supplied member ID.
 - **Invitation:** `id`, `libraryId`, `tokenHash`, `role`, `expiresAt`, `redeemedAt?`, `createdBy`. A one-use invitation grants membership; store only a hash of its random token.
 - **Session:** `id`, `memberId`, `tokenHash`, `expiresAt`, `revokedAt?`, `createdAt`. Credentials are opaque, random, revocable per device/browser.
-- **Book:** `id`, `libraryId`, `title`, `author?`, `description?`, `fileSha256`, `addedBy`, `createdAt`. Unique `(libraryId, fileSha256)`; no EPUB bytes on server (a small client-extracted thumbnail per book is allowed from Stage 6.5).
+- **Book:** `id`, `libraryId`, `title`, `author?`, `description?`, `fileSha256`, `addedBy`, `createdAt`. Unique `(libraryId, fileSha256)`; no EPUB bytes in this table or in D1 at all (a small client-extracted thumbnail per book is allowed from Stage 6.5; a shared file is a BookFile, from Stage 8).
+- **BookFile** (Stage 8): `bookId`, `objectKey`, `bytes`, `sharedBy`, `createdAt`. At most one per book, and present only if the book's file is shared; a book without one needs each reader's own copy. The file itself is an object in R2 under a random key.
 - **Annotation:** `id`, `bookId`, `createdBy`, `cfiRange`, `quote`, `prefix?`, `suffix?`, `createdAt`, `deletedAt?`. One annotation anchors a **thread** to a passage.
 - **Comment:** `id`, `annotationId`, `authorId`, `parentId?`, `body`, `createdAt`, `updatedAt`, `deletedAt?`. Root note and replies are comments; for MVP a flat reply list or one reply level is sufficient.
 - **CommentImage:** `id`, `commentId`, `position`, `type` (PNG or JPEG), `width`, `height`, `data`. A still picture pasted into a comment: at most four per comment and 100 KB each, redrawn and shrunk by the browser, checked by the server, saved in the same transaction as the comment and erased with it.
@@ -105,6 +109,8 @@ Use stable IDs (UUIDs or equivalent) and ISO-8601 timestamps on the wire. Databa
 ### Exact-match book identity
 
 Compute SHA-256 over the **entire EPUB file bytes**, in the browser using Web Crypto. Two equivalent EPUB editions repackaged with different ZIP metadata may have different hashes: this is intentional. If a hash fails to match, refuse to attach that file to the shared annotations and show a helpful “different file/edition” message. Do not attempt fuzzy matching in MVP.
+
+This does not change with shared files: they are found by the same hash, the server accepts only a file that has it, and the browser checks a downloaded file exactly as it checks a chosen one.
 
 ### Annotation anchoring
 
@@ -153,7 +159,8 @@ Use cryptographically secure random tokens (e.g., at least 256 bits). Store thei
 - Only the author (or owner for moderation) can edit/delete a comment; the server sets authorship from the session.
 - Render all pseudonyms, quotes, and comments as **plain text**, never untrusted HTML. Keep EPUB scripted content disabled. Assess iframe sandbox and external-resource behavior; EPUB files are untrusted ZIPs containing HTML.
 - Set a restrictive application CSP where feasible, avoid third-party telemetry, and never claim that invite-only access implies end-to-end encryption.
-- Exact EPUB files are private to devices, **but quoted selected text, annotations and pictures pasted into them are intentionally sent to the hosted server**. Make that clear to participants.
+- A shared book file (Stage 8) is served to members of its library only, never from a public or guessable address, and never under a type a browser would display. Its content is untrusted, and now comes from someone else than the reader.
+- EPUB files are private to devices unless a member shares one, **and quoted selected text, annotations and pictures pasted into them are intentionally sent to the hosted server**. Make that clear to participants.
 
 ## 7. Initial API contract (Stages 4–6)
 
@@ -179,8 +186,12 @@ All responses JSON; consistent `{ error: { code, message } }` shape and meaningf
 | `POST` | `/api/members/:id/revoke` | Owner revokes a member/sessions |
 | `POST` | `/api/members/:id/sign-in-link` | Owner makes a one-use link that signs an existing member back in |
 | `GET` | `/api/library/export` | Owner exports metadata, notes, replies; **no EPUBs** |
+| `PATCH` | `/api/library` | Stage 8: owner changes who may share book files |
+| `PUT` | `/api/books/:bookId/file` | Stage 8: share this book's file, if the shelf lets this member; its bytes must have the book's hash |
+| `GET` | `/api/books/:bookId/file` | Stage 8: the shared file; members of its library only |
+| `DELETE` | `/api/books/:bookId/file` | Stage 8: stop sharing it; whoever shared it, or an owner |
 
-No public `GET /api/books`, no EPUB upload endpoint, no anonymous writing endpoint. Use transactional/atomic writes for thread + first comment. Client-generated idempotency keys for new comments are desirable to avoid accidental duplicates after retries. For edits, consider a revision/version field to detect conflicting modifications, but do not overengineer collaboration.
+No public `GET /api/books`, no EPUB upload endpoint before Stage 8, no anonymous writing endpoint. Use transactional/atomic writes for thread + first comment. Client-generated idempotency keys for new comments are desirable to avoid accidental duplicates after retries. For edits, consider a revision/version field to detect conflicting modifications, but do not overengineer collaboration.
 
 ## 8. Staged implementation roadmap
 
@@ -228,9 +239,9 @@ No public `GET /api/books`, no EPUB upload endpoint, no anonymous writing endpoi
 
 ### Stage 5 — Shared annotation threads and synchronization
 
-**Build:** Server-side annotation/comment tables and APIs; fetch notes when a book opens; create/edit/delete own comments; replies in the floating thread; consistent pseudonym colors; refresh after posting and when regaining window focus (or periodic low-frequency polling). Make shared notes read-only when offline. Provide an explicit **“Publish my local notes to the group”** action for Stage 2 notes, never an automatic silent upload. Protect all calls through membership checks.
+**Build:** Server-side annotation/comment tables and APIs; fetch notes when a book opens; create/edit/delete own comments; replies in the floating thread; consistent pseudonym colors; refresh after posting and when regaining window focus (or periodic low-frequency polling). Make notes read-only when offline. Protect all calls through membership checks.
 
-**Acceptance criteria:** Reader A posts a note; after Reader B opens or refreshes the same book, B sees its preview beside the correct passage and can reply; A sees the reply on refresh; A and B can read at different positions; sessions, edit permissions, and book boundaries cannot be bypassed. Simulate API outage: imported EPUB remains readable, saved local notes remain available, and shared-write errors are visible rather than lost.
+**Acceptance criteria:** Reader A posts a note; after Reader B opens or refreshes the same book, B sees its preview beside the correct passage and can reply; A sees the reply on refresh; A and B can read at different positions; sessions, edit permissions, and book boundaries cannot be bypassed. Simulate API outage: imported EPUB remains readable, notes already loaded stay visible, and shared-write errors are visible rather than lost.
 
 **Do not:** introduce WebSockets or real-time presence just to handle occasional messages.
 
@@ -266,7 +277,7 @@ Requested by the developer after Stage 6. Each is its own stage: build it, verif
 
 **Build:** Controls (and keyboard shortcuts that do not clash with browser and screen-reader keys) to jump to the next or previous comment relative to the current reading position, with a position indicator such as “3 of 12”. The target passage is scrolled to a comfortable place, its preview is emphasised briefly, and the floating thread may open on request. Order is document order (spine position, then CFI).
 
-**Acceptance criteria:** From any position, next/previous reach every note exactly once in document order, wrapping or stopping at the ends as documented; works across chapters that are not currently rendered; shared and local notes are both included; the jump does not drift as neighbouring chapters load.
+**Acceptance criteria:** From any position, next/previous reach every note exactly once in document order, wrapping or stopping at the ends as documented; works across chapters that are not currently rendered; the jump does not drift as neighbouring chapters load.
 
 #### Stage 6.4 — Search
 
@@ -294,9 +305,51 @@ Requested by the developer after Stage 6. Each is its own stage: build it, verif
 
 **Do not:** add features; record every deviation found in the runbook instead.
 
+### Stage 8 — Shared book files
+
+**Change of the original scope (requested by the developer):** the MVP keeps every EPUB on its reader's device. That is right for books people bought, and needless for the many that are in the public domain. From this stage whoever adds a book decides, per book, how the others get it. It comes after Stage 7, since it needs a storage bucket on a working deployment.
+
+**The two kinds of book**
+
+| | Readers bring their own copy (default) | File shared with the group |
+|---|---|---|
+| On the server | Metadata, hash, cover thumbnail | The same, and the EPUB file |
+| Others open it by | Choosing their own identical file | Pressing Read: it is downloaded once, checked and kept on the device |
+| Meant for | Bought books | Public-domain works, open licences, one's own writing |
+
+**Build: the “Add a book” window.** Adding a book becomes a floating window like the others in the header, in place of opening the file dialog at once:
+
+1. Choose an EPUB, or drop one on the window. The browser reads and hashes it and shows the cover, title, author and size. Nothing has been sent yet. A file that is not an EPUB is refused here; one that is already on the shelf is recognised and offered for reading instead.
+2. Choose **“Everyone brings their own copy”** (preselected) or **“Share the file with the group”**. The second says in one sentence that the file will be stored on the server for all members, and that this is only for books that may be passed on, such as public-domain works.
+3. **Add book.** The book is put on the shelf first, then its file is uploaded, with progress and a way to cancel. If the upload fails or is cancelled, the book stays on the shelf as one that needs one's own copy, the window says so, and the upload can be repeated.
+
+**Build: who may share files.** This is a setting of the shelf: **everyone**, or **only owners**. The owner chooses it when the shelf is created (today that is the bootstrap command, which gets an option for it; `everyone` if not given) and can change it at any time in a small window for the shelf's settings, visible to owners only. Members who may not share do not see the second choice when they add a book; the server checks it as well, from the session and the stored setting. Changing the setting affects new uploads only: files already shared stay until someone stops sharing them.
+
+**Build: afterwards.** The details of a book say which kind it is. Anyone who may share files and holds the exact file can start sharing it later, with the same question. Whoever shared it, or an owner, can stop sharing: the file is deleted from the server, while the shelf entry, the notes and the copies already on devices stay. A shared book not yet on a device is marked as available rather than missing.
+
+**Build: storage and API**
+
+- One private R2 bucket, bound to the Worker. No public bucket address and no pre-signed links: every download passes the same session and library check as the notes. Object keys are random and scoped to the library. The same file in two libraries is stored twice, so that no library can learn what another holds.
+- `PUT` takes the raw bytes with the type `application/epub+zip`, a `Content-Length` and the usual Origin check. It is a second exception, after cover thumbnails, to JSON-only bodies. The Worker streams the body to R2 without holding it in memory, and gives R2 the book's SHA-256 to check it by. The `BookFile` row is written only after the object is stored, so an interrupted upload is never offered to anyone; objects without a row are swept up.
+- `GET` streams the file as a download (`Content-Disposition: attachment`, `nosniff`, a closed CSP). The browser hashes what it received before storing or opening it, as with any other copy.
+- Limits, in one shared place: 75 MB per file (Cloudflare accepts at most 100 MB per request on the Free and Pro plans) and 5 GB per library (half of what R2 includes for free), and a rate limit of its own for uploads. Reaching a limit is explained in the window before anything is sent.
+- The export lists which books have a shared file, without the files. `docs/OPERATIONS.md` says that R2 is not part of a D1 backup, and how to list and remove files.
+
+**What this changes about trust.** Until now a broken or hostile EPUB could only harm the reader who chose it. A shared one reaches everybody, so this stage starts with a review: scripts stay disabled and the CSP stays as it is, the hostile fixture is run as a *shared* book opened by a second member, unpacking is bounded (number of entries and unpacked size) before a file is parsed, and the accepted `@xmldom/xmldom` advisory in `docs/OPERATIONS.md` is reconsidered. The participant data notice gains a sentence on shared files, and says that the hosting provider can read them.
+
+**Acceptance criteria:** Without the explicit choice no request contains EPUB bytes (the existing network audit stays, and allows exactly one new request, for books added as shared); member A shares a book and member B, on an empty device, reads and annotates it without choosing a file, then again with the server down; a file whose bytes do not have the book's hash is refused by the server, and a tampered download by the browser; anonymous, revoked and other-library requests get `401` or `404` for the file; an interrupted or cancelled upload leaves a working own-copy book and nothing that can be downloaded; where only owners may share, a member's upload is refused by the server and not offered in the window, and the owner can change that without touching SQL; file and library limits give clear messages; after sharing is stopped the file is gone from the bucket while notes and local copies remain; the largest allowed file is uploaded and downloaded in the deployed environment within the Worker's CPU and memory limits.
+
+**To verify first, since the design relies on it:** how R2 reports a failed SHA-256 check on `put`, in the local emulation as well as in production, and that streaming 75 MB stays within the 10 ms of CPU time that the free Workers plan allows a request. The hash is left to R2 for that reason.
+
+**Before building:** the developer has to enable R2 for the Cloudflare account, which is a subscription with a checkout even where the use is free.
+
+**Do not:** build the management of several shelves (see below), share a file without being asked to, convert or inspect books on the server, build a public catalogue or fetch books from other sites, or let the server say whether some *other* library has a file.
+
 ### Later stages (not MVP)
 
-Mobile margins as tap targets/drawer, e-ink-friendly simplified UI, paginated mode, offline shared-comment queue, richer nested threads, persistent text-location fallback for slightly different editions, multiple libraries, end-to-end encryption of commentary, cross-device accountless recovery, notifications, and interoperable W3C Web Annotation/EPUB annotation export.
+**Several shelves and their members.** Creating, renaming and removing shelves in the app, and one person belonging to more than one of them. The data model already keeps libraries apart, but the design is open on purpose: today a member exists only within one library, as a pseudonym with a session, and there is no account that could span several. Whatever is chosen should not lead to user registration, or to more personal data and rules for handling it. To be designed before anything is built.
+
+Mobile margins as tap targets/drawer, e-ink-friendly simplified UI, paginated mode, offline shared-comment queue, richer nested threads, persistent text-location fallback for slightly different editions, end-to-end encryption of commentary, cross-device accountless recovery, notifications, and interoperable W3C Web Annotation/EPUB annotation export.
 
 ## 9. Suggested project structure
 
@@ -338,7 +391,7 @@ This is a **guide**, not a mandate to create empty directories. Keep the repo co
 | Same file | Exact-match SHA-256 accepts the expected local EPUB |
 | Wrong file | Different EPUB hash blocks joining its notes, with clear message |
 | Local durability | Refresh and browser restart restore imported book where storage persists |
-| Privacy | No EPUB file/asset bytes in app API requests; metadata/quotes can be uploaded intentionally |
+| Privacy | No EPUB file/asset bytes in app API requests, except the file of a book a member chose to share (Stage 8); metadata/quotes can be uploaded intentionally |
 | Access control | Unauthenticated and revoked users cannot access private endpoints |
 | Cross-book isolation | Note for book A never appears on book B |
 | Asynchronous sync | Two independent browser contexts post and later retrieve notes/replies |
@@ -353,7 +406,7 @@ When asked to work on a stage, Copilot should:
 
 1. Read **all of `DESIGN.md`**, then inspect the existing code before changing it.
 2. Implement **only** the requested stage. Prefer the smallest cohesive set of changes that fully meets that stage's acceptance criteria.
-3. Preserve these invariants: **no EPUB upload; no anonymous access to private data; stable CFI-based anchors; local-only reading progress; no scripted EPUB content**.
+3. Preserve these invariants: **no EPUB upload (from Stage 8: none without the member's explicit choice for that book); no anonymous access to private data; stable CFI-based anchors; local-only reading progress; no scripted EPUB content**.
 4. Use strict TypeScript, typed boundaries, small focused components, parameterized SQL, and explicit error states. Do not invent a new state-management framework or backend without explaining why the current choice fails.
 5. Add or adjust tests for each meaningful behavior. Run build, tests, and lint; report command results, including any failures.
 6. Summarize decisions, changed files, test results, and open risks. **Stop after completing the stage and ask before proceeding.**
@@ -376,4 +429,4 @@ When asked to work on a stage, Copilot should:
 - MDN IndexedDB: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
 - MDN storage persistence caveats: https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria
 
-**Final design principle:** the book is yours and stays on your device; the margin is the group's shared conversation.
+**Final design principle:** the book is yours and stays on your device unless you choose to share it; the margin is the group's shared conversation.

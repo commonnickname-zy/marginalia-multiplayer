@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A page of text with a note beside it, in the colors of the default theme. -->
+  <rect width="32" height="32" rx="7" fill="#7a3e2b" />
+  <path d="M6 9h12M6 16h12M6 23h12" stroke="#fffdf8" stroke-width="3" stroke-linecap="round" />
+  <rect x="22" y="12" width="5.5" height="8" rx="1.5" fill="#f2b84b" />
+</svg>

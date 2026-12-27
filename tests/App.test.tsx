@@ -219,6 +219,25 @@ describe('App', () => {
       expect(cards[1]).toHaveTextContent('0 notes');
     });
 
+    it('opens a book on a double click, if this device has it', async () => {
+      const library = memoryLibrary();
+      seededBook(library, true);
+      const { user } = renderApp(reader, library);
+      await user.dblClick(await screen.findByRole('button', { name: /Lantern/ }));
+      expect(await screen.findByRole('navigation', { name: 'Chapters' })).toBeInTheDocument();
+      expect(reader.open).toHaveBeenCalledOnce();
+    });
+
+    it('shows the details on a double click when there is no copy to open', async () => {
+      const library = memoryLibrary();
+      seededBook(library, false);
+      const { user } = renderApp(reader, library);
+      await user.dblClick(await screen.findByRole('button', { name: /Lantern/ }));
+      const detail = screen.getByRole('region', { name: 'Details for Lantern' });
+      expect(within(detail).getByLabelText('Your copy of Lantern')).toBeInTheDocument();
+      expect(reader.open).not.toHaveBeenCalled();
+    });
+
     it('offers "Import your copy" for a placeholder and rejects a different edition', async () => {
       const library = memoryLibrary();
       seededBook(library, false);

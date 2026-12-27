@@ -38,6 +38,8 @@ export function Shelf({ entries, loading, onRead, onImportCopy, onRemoveCopy }: 
               className="book-card"
               aria-pressed={book.id === selectedId}
               onClick={() => setSelectedId(book.id)}
+              // Without a copy here there is nothing to open: the details offer to import one.
+              onDoubleClick={onDevice ? () => onRead(book) : undefined}
             >
               <BookCover book={book} onDevice={onDevice} />
               <span className="book-card__title">{book.title}</span>
@@ -61,7 +63,9 @@ export function Shelf({ entries, loading, onRead, onImportCopy, onRemoveCopy }: 
           onRemoveCopy={() => onRemoveCopy(selected.book)}
         />
       ) : (
-        <p className="muted shelf__hint">Select a book to see its details.</p>
+        <p className="muted shelf__hint">
+          Select a book to see its details, or double-click it to read.
+        </p>
       )}
     </div>
   );

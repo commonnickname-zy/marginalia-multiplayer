@@ -71,6 +71,10 @@ test.describe('security headers on the built app', () => {
     expect(asset.headers()['cache-control']).toContain('immutable');
     expect(asset.headers()['content-type']).toContain('javascript');
 
+    // The tab icon: a missing file would be answered with the page itself.
+    const icon = /rel="icon" href="([^"]+)"/.exec(html)?.[1];
+    expect((await request.get(icon!)).headers()['content-type']).toContain('image/svg+xml');
+
     const api = await request.get('/api/me');
     expect(api.status()).toBe(401);
     expect(api.headers()['cache-control']).toBe('no-store');

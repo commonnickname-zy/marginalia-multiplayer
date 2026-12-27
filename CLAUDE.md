@@ -19,10 +19,10 @@ Stages 0 to 6.5 are built. **Stage 7 (first Cloudflare deployment) has not start
 
 ## Invariants
 
-- **EPUB bytes never leave the browser.** The server holds library metadata, notes with their deliberately shared quotations and pasted pictures (redrawn by the browser, at most 100 KB each), and one small redrawn cover picture per book. The e2e `epubLeaks` helper audits this; if a new request type is needed, extend its allow-list narrowly.
+- **EPUB bytes never leave the browser.** The server holds library metadata, notes with their deliberately shared quotations and pasted pictures (redrawn by the browser, at most 100 KB each), and one small redrawn cover picture per book. The e2e `epubLeaks` helper audits this; if a new request type is needed, extend its allow-list narrowly. (`DESIGN.md` Stage 8 plans books whose file a member chooses to share. Until that stage is asked for, there is no upload.)
 - A book is identified by the SHA-256 of the whole file, computed in the browser. No fuzzy edition matching.
 - Passages are anchored by EPUB CFI ranges. Pixel positions are measured from the currently rendered range and never stored. An anchor that does not resolve is reported, not placed somewhere wrong.
-- Reading position, typography and EPUB files stay on the device. Every note is shared with the library; there are no private notes. Search terms are never sent.
+- Reading position, typography and EPUB files stay on the device. Every note is shared with the library. Search terms are never sent.
 - Every `/api` route needs a valid session, except redeeming an invitation and logging out. Scope every query by the caller's library, take the author from the session, and never trust an id or author from the client. A test walks the route table.
 - Sessions are opaque and revocable, in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie on the same origin. Only hashes of tokens are stored. Never put a token in localStorage, a query string or a log.
 - EPUB content, pseudonyms, quotes and comments are untrusted. Keep scripted EPUB content disabled and render user text as plain text.

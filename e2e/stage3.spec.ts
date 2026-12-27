@@ -34,8 +34,7 @@ const card = (page: Page, title: string) =>
 const backToShelf = (page: Page) => page.getByRole('button', { name: 'Back to shelf' }).click();
 
 async function readFromShelf(page: Page, title: string) {
-  await card(page, title.replace(/[()]/g, '.')).click();
-  await page.getByRole('button', { name: 'Read', exact: true }).click();
+  await card(page, title.replace(/[()]/g, '.')).dblclick();
   await expect.poll(() => renderedText(page)).toContain(CH1_FIRST);
   await expect(page.getByText('Opening book…')).toHaveCount(0);
 }
