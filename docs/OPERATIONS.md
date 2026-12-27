@@ -42,6 +42,17 @@ Members, then Download export (owner only). Produces `marginalia-export-YYYY-MM-
 
 `public/_headers` sets CSP (no scripts from EPUBs, `connect-src 'self'`, `base-uri 'self'` for EPUB.js, `style-src 'unsafe-inline'` for rendered book styles), `nosniff`, referrer and frame policies. API responses add `Cache-Control: no-store` (cover pictures: `private, no-cache`). Verified by `npx playwright test --project=production`.
 
+## Looking into an error report
+
+Ask for the line under the error message (the button beside it copies it). How to read it:
+
+- **`reference ab12cd34`**: a fault in the Worker. Search its log for the reference; the line is `Server error ab12cd34 GET /api/books …` followed by the real error. Locally the log is the terminal of `npm run dev:api`.
+- **Another `HTTP 5xx`, with a page, an `error code` or an empty reply**: the Worker did not answer. On Cloudflare the page's title or code says why, and the ray id finds the request in the dashboard. Locally it means that `npm run dev:api` is not running: Vite answers `HTTP 500 Internal Server Error · empty reply`.
+- **`HTTP 200 · text/html`**: something else answered in place of the API, such as a sign-in page of the network.
+- **`TypeError: Failed to fetch`**: the request never reached a server.
+
+The log holds the method, path and error message, never a body, header or token.
+
 ## Owner recovery checklist
 
 1. If another owner can still sign in, they make you a sign-in link in Members.

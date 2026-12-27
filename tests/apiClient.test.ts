@@ -60,15 +60,60 @@ describe('API client', () => {
     const error = await api.me().catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 0, code: 'network' });
+    expect((error as ApiError).details).toMatch(/^TypeError: Failed to fetch · GET \/api\/me · /);
   });
 
-  it('does not leak non-API error pages', async () => {
-    const { api } = clientWith(
-      () => new Response('<html>boom secret-stack</html>', { status: 502 }),
+  const failureOf = async (response: () => Response | Promise<Response>) => {
+    const { api } = clientWith(response);
+    return (await api.listBooks().catch((cause: unknown) => cause)) as ApiError;
+  };
+  const page = (body: string, status: number, headers: HeadersInit = {}) =>
+    new Response(body, { status, headers: { 'Content-Type': 'text/html', ...headers } });
+
+  it('says what an unexpected reply was, apart from the message', async () => {
+    const html = '<html><title>502 Bad\n Gateway</title><style>p{}</style><p>nginx</p></html>';
+    const error = await failureOf(() => page(html, 502, { 'CF-Ray': '8f1-AMS' }));
+    expect(error).toMatchObject({ code: 'unexpected_response', status: 502 });
+    expect(error.message).toBe('The server sent an unexpected reply.');
+    expect(error.details).toMatch(
+      /^HTTP 502 · text\/html: “502 Bad Gateway” · Cloudflare ray 8f1-AMS · GET \/api\/books · \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/,
     );
-    const error = (await api.me().catch((cause: unknown) => cause)) as ApiError;
-    expect(error.code).toBe('unexpected_response');
-    expect(error.message).not.toContain('secret-stack');
+
+    expect((await failureOf(() => new Response(null, { status: 500 }))).details).toMatch(
+      /^HTTP 500 · empty reply · GET/,
+    );
+    const untitled = await failureOf(() => page(`<style>p{}</style><p>${'x'.repeat(500)}`, 200));
+    expect(untitled.details).toContain(`HTTP 200 · text/html: “${'x'.repeat(120)}…” · GET`);
+  });
+
+  it('never quotes JSON, which may hold the secret of a link', async () => {
+    for (const type of ['application/json', 'text/plain']) {
+      const error = await failureOf(
+        () =>
+          new Response('{"invitation":{"token":"s3cret"', { headers: { 'Content-Type': type } }),
+      );
+      expect(error.details).toContain(`${type}, unexpected JSON, 31 characters`);
+      expect(error.details).not.toContain('s3cret');
+    }
+  });
+
+  it('gives details for a fault, with the reference, but not for a plain refusal', async () => {
+    const refused = (status: number, code: string, reference?: string) =>
+      failureOf(() => reply(status, { error: { code, message: 'No.', reference } }));
+    expect((await refused(500, 'internal', 'ab12cd34')).details).toMatch(
+      /^HTTP 500 · internal · reference ab12cd34 · GET \/api\/books · /,
+    );
+    expect((await refused(400, 'invalid_request')).details).toMatch(
+      /^HTTP 400 · invalid_request · GET/,
+    );
+    expect((await refused(409, 'conflict')).details).toBeUndefined();
+  });
+
+  it('shortens ids in the details', async () => {
+    const { api } = clientWith(() => new Response(null, { status: 500 }));
+    const id = '41b852c8-18f2-4625-b51f-dac51638e8c0';
+    const error = (await api.listAnnotations(id).catch((cause: unknown) => cause)) as ApiError;
+    expect(error.details).toContain(' · GET /api/books/41b852c8…/annotations · ');
   });
 
   it('announces a 401 so the app can sign the user out', async () => {

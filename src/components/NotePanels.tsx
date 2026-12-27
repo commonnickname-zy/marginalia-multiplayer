@@ -9,18 +9,17 @@ import {
   type ThreadComment,
 } from '../annotations/threads';
 import type { NoteImage } from '../domain/types';
+import { describeError, ReadableError } from '../errors';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import { AuthorName } from './AuthorName';
 import { Button } from './Button';
+import { ErrorMessage } from './ErrorMessage';
 import { IconButton } from './IconButton';
 import { NotePicture, PictureThumbnail } from './NotePicture';
 import { closeIcon, deleteIcon, editIcon, postIcon, saveIcon } from './icons';
 
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-
-const messageOf = (cause: unknown, fallback: string) =>
-  cause instanceof Error ? cause.message : fallback;
 
 interface PanelHeaderProps {
   title: ReactNode;
@@ -68,14 +67,14 @@ function BodyForm(props: BodyFormProps) {
     setError(null);
     try {
       if (images.length + files.length > NOTE_IMAGE.maxPerComment) {
-        throw new Error(`At most ${NOTE_IMAGE.maxPerComment} pictures fit in one note.`);
+        throw new ReadableError(`At most ${NOTE_IMAGE.maxPerComment} pictures fit in one note.`);
       }
       for (const file of files) {
         const picture = await preparePicture(file);
         setImages((current) => [...current, picture]);
       }
     } catch (cause) {
-      setError(messageOf(cause, 'The picture could not be added.'));
+      setError(describeError(cause, 'The picture could not be added.'));
     } finally {
       setBusy(false);
     }
@@ -96,7 +95,7 @@ function BodyForm(props: BodyFormProps) {
       setBody(initialBody);
       setImages(initialImages);
     } catch (cause) {
-      setError(messageOf(cause, 'Could not save.'));
+      setError(describeError(cause, 'Could not save.'));
     } finally {
       setBusy(false);
     }
@@ -139,11 +138,7 @@ function BodyForm(props: BodyFormProps) {
           ))}
         </ul>
       )}
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorMessage text={error} />}
       <div className="panel__actions">
         {props.onCancel && <IconButton icon={closeIcon} label="Cancel" onClick={props.onCancel} />}
         <IconButton
@@ -217,7 +212,7 @@ function CommentItem({
     try {
       await onDelete();
     } catch (cause) {
-      setError(messageOf(cause, 'Could not delete.'));
+      setError(describeError(cause, 'Could not delete.'));
       setBusy(false);
     }
   }
@@ -293,11 +288,7 @@ function CommentItem({
                 erased for everyone.
                 {isLastLive && ' It is the last one, so the whole note goes too.'}
               </p>
-              {error && (
-                <p role="alert" className="alert">
-                  {error}
-                </p>
-              )}
+              {error && <ErrorMessage text={error} />}
               <div className="panel__actions">
                 <Button variant="quiet" disabled={busy} onClick={() => setMode('view')}>
                   Keep

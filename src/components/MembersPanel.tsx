@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIMITS, exportFilename, type MemberOverview } from '../../shared/api';
 import { AuthorName } from './AuthorName';
-import { ApiError, type ApiClient } from '../api/client';
+import type { ApiClient } from '../api/client';
+import { describeError } from '../errors';
 import { downloadJson } from '../library/download';
 import { Button } from './Button';
+import { ErrorMessage } from './ErrorMessage';
 import { IconButton } from './IconButton';
 import { downloadIcon, inviteIcon, keyIcon } from './icons';
 import { accessLinkUrl } from '../app/invitationLink';
 
 const describe = (cause: unknown) =>
-  cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
+  describeError(cause, 'Something went wrong. Please try again.');
 
 export interface MembersPanelProps {
   api: ApiClient;
@@ -125,11 +127,7 @@ export function MembersPanel({ api, selfId, download = downloadJson }: MembersPa
 
   return (
     <div className="members">
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorMessage text={error} />}
 
       <h3>Invite a friend</h3>
       <p className="muted">

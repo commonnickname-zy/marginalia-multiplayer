@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AUTHOR_COLORS, useReadableColor } from '../annotations/authorColors';
 import type { UseOwnColor } from '../app/useOwnColor';
+import { ErrorMessage } from './ErrorMessage';
 
 /** Choice of the colour that goes with the member's name. Shown and saved as it is made. */
 export function ColorPicker({ color, error, preview, save }: UseOwnColor) {
@@ -48,11 +49,7 @@ export function ColorPicker({ color, error, preview, save }: UseOwnColor) {
           onChange={(event) => preview(event.currentTarget.value)}
         />
       </label>
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorMessage text={error} />}
       <p className="muted">
         Everyone here sees your name, your notes and your marks in this color. Each theme makes it
         lighter or darker where it could not be read.

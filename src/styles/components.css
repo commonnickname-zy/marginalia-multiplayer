@@ -259,6 +259,36 @@
   color: var(--color-danger);
 }
 
+.alert__details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  font-size: 0.75rem;
+}
+
+/* In a narrow place the button goes below. */
+.alert__details span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert__details .btn--icon {
+  margin-left: auto;
+}
+
+.alert__details .btn--icon::after {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.app-sidebar .alert {
+  margin: var(--space-2) 0;
+}
+
 .themes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -318,8 +348,8 @@
   overflow-y: auto;
 }
 
-.themes__failed {
-  margin: 0;
+.themes__failed .alert {
+  margin: 0 0 var(--space-2);
 }
 
 /* The colours come from the theme on offer: see ThemePicker. */

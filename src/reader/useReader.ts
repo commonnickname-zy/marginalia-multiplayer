@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import {
-  ReaderError,
-  type ChapterColors,
-  type ReaderAdapter,
-  type ReaderLocation,
-  type ReaderPreferences,
-  type ReaderSelection,
-  type TocEntry,
+import { describeError } from '../errors';
+import type {
+  ChapterColors,
+  ReaderAdapter,
+  ReaderLocation,
+  ReaderPreferences,
+  ReaderSelection,
+  TocEntry,
 } from './ReaderAdapter';
 
 export type ReaderStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -87,9 +87,7 @@ export function useReader(
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
-        setError(
-          cause instanceof ReaderError ? cause.message : 'Something went wrong opening this book.',
-        );
+        setError(describeError(cause, 'Something went wrong opening this book.'));
         setStatus('error');
       });
 
@@ -106,7 +104,9 @@ export function useReader(
     readerRef.current
       ?.goToHref(href)
       .then(() => setNavigationError(null))
-      .catch(() => setNavigationError('Could not jump to that chapter.'));
+      .catch((cause: unknown) =>
+        setNavigationError(describeError(cause, 'Could not jump to that chapter.')),
+      );
   }, []);
 
   return {

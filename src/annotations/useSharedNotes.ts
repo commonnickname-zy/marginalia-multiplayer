@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIMITS, type AnnotationDto, type CommentDto } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
+import { describeError } from '../errors';
 import type { NoteImage } from '../domain/types';
 import type { ReaderSelection } from '../reader/ReaderAdapter';
 import { imagesForServer, newImagesForServer } from './images';
@@ -100,7 +101,7 @@ export function useSharedNotes(api: SharedNotesApi, bookId: string): UseSharedNo
         setError(null);
       } else {
         setStatus('error');
-        setError(isApiError(cause) ? cause.message : 'The notes could not be loaded. Try again.');
+        setError(describeError(cause, 'The notes could not be loaded. Try again.'));
       }
     }
   }, [api, bookId]);

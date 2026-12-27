@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { defaultColor } from '../annotations/authorColors';
-import { isApiError, type ApiClient } from '../api/client';
+import type { ApiClient } from '../api/client';
+import { describeError } from '../errors';
 
 export interface UseOwnColor {
   /** What to show now: the colour being tried or saved, else the one the server has. */
@@ -35,7 +36,7 @@ export function useOwnColor(
         if (mine === latest.current) onMeChange(next);
       } catch (cause) {
         if (mine === latest.current) {
-          setError(isApiError(cause) ? cause.message : 'Your color could not be saved. Try again.');
+          setError(describeError(cause, 'Your color could not be saved. Try again.'));
         }
       } finally {
         if (mine === latest.current) setSaving(null);

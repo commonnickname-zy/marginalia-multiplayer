@@ -106,6 +106,10 @@ npm run db:bootstrap -- --member "Pseudonym"
 
 Paste a picture into a note, a reply or an edit: up to four each. The browser redraws it, so nothing hidden in the file (such as where a photo was taken) goes along, and shrinks it until it is at most 100 KB: it stays a PNG if that is small enough and becomes a JPEG if not. Only still pictures; GIFs are refused for now. Pictures are saved in the same request as their note, are erased with it, and are served to signed-in members only.
 
+### When something goes wrong
+
+A failure that is not the reader's doing shows a line of details under the message, with a button that copies both, so that a friend can paste them into a report: for example `HTTP 502 · text/html: “502 Bad Gateway” · POST /api/books · 2026-12-27 10:04:31Z`. It names the request, what came back instead of the expected reply, and the time (UTC). The details never quote JSON, because a reply can hold the secret of a link. A fault in the Worker itself comes with a reference, which is also in the Worker's log beside the real error (`docs/OPERATIONS.md`). In code, `describeError` (`src/errors.ts`) makes the text and `ErrorMessage` shows it.
+
 ### When a Cloudflare account is needed
 
 Only to deploy (Stage 7): `wrangler d1 create`, setting `database_id` in `wrangler.toml`, `wrangler d1 migrations apply DB --remote`, `node scripts/bootstrap-owner.mjs --remote --origin https://your-domain` and `wrangler deploy`. Wrangler is pinned to 4.86.0 because newer releases require Node 22.

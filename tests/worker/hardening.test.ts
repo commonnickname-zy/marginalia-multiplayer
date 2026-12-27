@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
+  ApiErrorBody,
   BookDto,
   CreateAnnotationResponse,
   LibraryExport,
@@ -56,6 +57,37 @@ async function note(cookie: string, text: string, quote = 'a quoted passage') {
   expect(response.status).toBe(201);
   return (await response.json()) as CreateAnnotationResponse;
 }
+
+describe('a fault in the server', () => {
+  it('is logged under a reference that the reply carries, without its cause or any token', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const DB = {
+      prepare: () => {
+        throw new Error('D1_ERROR: no such table');
+      },
+    };
+    const broken = { ...world, env: { ...world.env, DB: DB as unknown as D1Database } };
+    const response = await call(broken, 'GET', `/api/books/${bookId}/annotations`, { cookie: ada });
+    const logged = log.mock.calls.flat().join(' ');
+    log.mockRestore();
+
+    expect(response.status).toBe(500);
+    const { error } = (await response.json()) as ApiErrorBody;
+    expect(error).toEqual({
+      code: 'internal',
+      message: 'Something went wrong.',
+      reference: expect.stringMatching(/^[0-9a-f]{8}$/) as string,
+    });
+    expect(logged).toBe(
+      `Server error ${error.reference} GET /api/books/${bookId}/annotations D1_ERROR: no such table`,
+    );
+  });
+
+  it('has no reference when the request was simply refused', async () => {
+    const response = await call(world, 'GET', '/api/me');
+    expect(((await response.json()) as ApiErrorBody).error).not.toHaveProperty('reference');
+  });
+});
 
 describe('private by default', () => {
   const concrete = (pattern: RegExp): string => {

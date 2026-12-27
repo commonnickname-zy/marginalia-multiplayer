@@ -6,6 +6,7 @@ import * as images from '../src/annotations/images';
 import type { NoteThread, ThreadComment } from '../src/annotations/threads';
 import { summaryOf } from '../src/annotations/threads';
 import { NoteComposer, ThreadPanel } from '../src/components/NotePanels';
+import { ReadableError } from '../src/errors';
 
 const file = (type = 'image/png') => new File(['x'], 'image', { type });
 const box = () => screen.getByRole<HTMLTextAreaElement>('textbox');
@@ -71,7 +72,9 @@ describe('pasting into a new note', () => {
   it('says why a picture was not taken, and keeps the draft', async () => {
     const { user } = compose();
     await user.type(box(), 'My text');
-    vi.mocked(images.preparePicture).mockRejectedValueOnce(new Error('GIFs cannot be added yet.'));
+    vi.mocked(images.preparePicture).mockRejectedValueOnce(
+      new ReadableError('GIFs cannot be added yet.'),
+    );
     paste([file('image/gif')]);
     expect(await screen.findByRole('alert')).toHaveTextContent('GIFs cannot be added yet.');
     expect(box()).toHaveValue('My text');
@@ -85,7 +88,7 @@ describe('pasting into a new note', () => {
 
   it('keeps text and pictures when saving fails', async () => {
     const { onSave, user } = compose();
-    onSave.mockRejectedValueOnce(new Error('Could not reach the server.'));
+    onSave.mockRejectedValueOnce(new ReadableError('Could not reach the server.'));
     paste([file()]);
     await screen.findByRole('img');
     await user.click(screen.getByRole('button', { name: 'Post note' }));

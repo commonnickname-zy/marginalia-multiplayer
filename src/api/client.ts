@@ -1,4 +1,5 @@
 import { THUMBNAIL, thumbnailPath } from '../../shared/api';
+import { nameAndMessage, oneLine, ReadableError } from '../errors';
 import type {
   AddBookRequest,
   AddBookResponse,
@@ -24,13 +25,14 @@ import type {
 export type ApiFailureCode = ApiErrorCode | 'network' | 'unexpected_response';
 
 /** A failed API call. `network` means the server could not be reached at all (status 0). */
-export class ApiError extends Error {
+export class ApiError extends ReadableError {
   constructor(
     readonly status: number,
     readonly code: ApiFailureCode,
     message: string,
+    details?: string,
   ) {
-    super(message);
+    super(message, details);
     this.name = 'ApiError';
   }
 }
@@ -68,6 +70,32 @@ export interface ApiClient {
   deleteComment(commentId: string): Promise<DeleteCommentResponse>;
 }
 
+/** Refusals that say all there is to know. Any other failure is a fault, and gets details. */
+const EXPLAINED: ReadonlySet<ApiFailureCode> = new Set<ApiFailureCode>([
+  'unauthenticated',
+  'forbidden',
+  'not_found',
+  'invalid_invitation',
+  'pseudonym_taken',
+  'conflict',
+  'rate_limited',
+]);
+
+/**
+ * What came instead of the reply this app expects. JSON is not quoted, as it may hold a link's
+ * secret and the details are there to be passed on.
+ */
+function describeBody(response: Response, body: string): string {
+  if (body.trim() === '') return 'empty reply';
+  const type = response.headers.get('Content-Type')?.split(';')[0]?.trim() || 'no content type';
+  if (/json/i.test(type) || /^\s*[[{"]/.test(body)) {
+    return `${type}, unexpected JSON, ${body.length} characters`;
+  }
+  const title = /<title[^>]*>([^<]*)/i.exec(body)?.[1];
+  const text = body.replace(/<(style|script)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' ');
+  return `${type}: “${oneLine(title?.trim() || text, 120)}”`;
+}
+
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 type Fetch = typeof fetch;
@@ -84,6 +112,26 @@ async function request<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
+  const failure = (
+    status: number,
+    code: ApiFailureCode,
+    message: string,
+    facts: (string | false | null | undefined)[],
+  ) => {
+    const details = [
+      ...facts,
+      // The start of an id is enough to recognise it.
+      `${method} ${path.replace(/([0-9a-f]{8})-[0-9a-f-]{27}/g, '$1…')}`,
+      new Date().toISOString().replace('T', ' ').replace(/\.\d+/, ''),
+    ];
+    return new ApiError(
+      status,
+      code,
+      message,
+      EXPLAINED.has(code) ? undefined : details.filter(Boolean).join(' · '),
+    );
+  };
+
   const fetchImpl = options.fetch ?? ((...args: Parameters<Fetch>) => fetch(...args));
   let response: Response;
   try {
@@ -97,39 +145,42 @@ async function request<T>(
           ? { headers: { 'Content-Type': THUMBNAIL.type }, body }
           : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
-  } catch {
-    throw new ApiError(0, 'network', 'Could not reach the server. Check your connection.');
+  } catch (cause) {
+    throw failure(0, 'network', 'Could not reach the server. Check your connection.', [
+      nameAndMessage(cause),
+      globalThis.navigator?.onLine === false && 'browser is offline',
+    ]);
   }
 
-  if (!response.ok) {
-    let parsed: ApiErrorBody | undefined;
-    try {
-      parsed = (await response.json()) as ApiErrorBody;
-    } catch {
-      // Not our JSON (for example a proxy error page): fall through to the generic error below.
-    }
-    const error = parsed?.error;
-    if (response.status === 401) options.onUnauthenticated?.();
-    if (error && typeof error.code === 'string' && typeof error.message === 'string') {
-      throw new ApiError(response.status, error.code, error.message);
-    }
-    throw new ApiError(
-      response.status,
-      'unexpected_response',
-      'The server sent an unexpected reply.',
-    );
-  }
-
+  if (response.status === 401) options.onUnauthenticated?.();
   if (response.status === 204) return undefined as T;
+
+  const status = `HTTP ${response.status} ${response.statusText}`.trim();
+  let text = '';
+  let broken: string | undefined;
   try {
-    return (await response.json()) as T;
-  } catch {
-    throw new ApiError(
-      response.status,
-      'unexpected_response',
-      'The server sent an unexpected reply.',
-    );
+    text = await response.text();
+    const parsed = JSON.parse(text) as unknown;
+    if (response.ok) return parsed as T;
+    const error = (parsed as Partial<ApiErrorBody> | null)?.error;
+    if (typeof error?.code === 'string' && typeof error.message === 'string') {
+      throw failure(response.status, error.code, error.message, [
+        status,
+        error.code,
+        error.reference && `reference ${error.reference}`,
+      ]);
+    }
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause;
+    // Not JSON (a proxy's error page, for example), unless the connection broke off.
+    if (!(cause instanceof SyntaxError)) broken = nameAndMessage(cause);
   }
+  const ray = response.headers.get('CF-Ray');
+  throw failure(response.status, 'unexpected_response', 'The server sent an unexpected reply.', [
+    status,
+    broken ?? describeBody(response, text),
+    ray && `Cloudflare ray ${ray}`,
+  ]);
 }
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {

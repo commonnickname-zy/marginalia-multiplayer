@@ -25,9 +25,9 @@ export function toTheme(value: unknown): Theme | null {
 /** The themes on the server. They are the same for everyone and hold nothing of the library. */
 export async function fetchThemes(): Promise<Theme[]> {
   const response = await fetch('/themes/themes.json');
-  if (!response.ok) throw new Error(`Themes: ${response.status}`);
+  if (!response.ok) throw new Error(`themes.json: HTTP ${response.status}`);
   const list: unknown = await response.json();
-  if (!Array.isArray(list)) throw new Error('Themes: not a list');
+  if (!Array.isArray(list)) throw new Error('themes.json is not a list');
   return list.map(toTheme).filter((theme) => theme !== null);
 }
 

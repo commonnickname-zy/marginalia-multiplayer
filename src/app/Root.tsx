@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { createApiClient, isApiError, type ApiClient } from '../api/client';
+import { ErrorMessage } from '../components/ErrorMessage';
+import { describeError } from '../errors';
 import { App, type AppProps } from './App';
 import { clearLocationFragment, readLinkFromLocation } from './invitationLink';
 import { Fermat } from '../components/Fermat';
@@ -54,9 +56,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
           ? { status: 'ready', me: known }
           : {
               status: 'unreachable',
-              message: isApiError(cause)
-                ? cause.message
-                : 'Could not check your session. Please try again.',
+              message: describeError(cause, 'Could not check your session. Please try again.'),
             },
       );
     }
@@ -105,9 +105,7 @@ export function Root({ api: injected, ...appProps }: RootProps) {
       <h1 className="gate__title">Shared Marginalia</h1>
       {auth.status === 'unreachable' ? (
         <>
-          <p role="alert" className="alert">
-            {auth.message}
-          </p>
+          <ErrorMessage text={auth.message} />
           <button type="button" className="btn btn--primary" onClick={() => void checkSession()}>
             Try again
           </button>

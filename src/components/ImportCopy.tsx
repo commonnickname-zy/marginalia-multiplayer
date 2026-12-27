@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import type { ImportResult } from '../library/useLibrary';
+import { describeError } from '../errors';
 import { Button } from './Button';
+import { ErrorMessage } from './ErrorMessage';
 
 export interface ImportCopyProps {
   bookTitle: string;
@@ -24,8 +26,8 @@ export function ImportCopy({ bookTitle, onImport }: ImportCopyProps) {
           'That file is a different edition from this book, so it cannot be used with its notes. Choose the exact file you used before.',
         );
       }
-    } catch {
-      setMessage('Could not store that file in this browser.');
+    } catch (cause) {
+      setMessage(describeError(cause, 'Could not store that file in this browser.'));
     } finally {
       setBusy(false);
     }
@@ -48,11 +50,7 @@ export function ImportCopy({ bookTitle, onImport }: ImportCopyProps) {
       <Button disabled={busy} onClick={() => inputRef.current?.click()}>
         {busy ? 'Checking file…' : 'Import your copy'}
       </Button>
-      {message && (
-        <p role="alert" className="alert">
-          {message}
-        </p>
-      )}
+      {message && <ErrorMessage text={message} />}
     </div>
   );
 }

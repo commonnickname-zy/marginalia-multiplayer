@@ -114,10 +114,20 @@ export async function handleRequest(
     if (pathMatched) throw new HttpError(405, 'method_not_allowed', 'Method not allowed.');
     throw new HttpError(404, 'not_found', 'Not found.');
   } catch (error) {
-    if (error instanceof HttpError) return errorResponse(error);
-    // Log only the error name and message, never request data (it may carry tokens).
-    console.error('Unhandled error', error instanceof Error ? error.message : 'unknown');
-    return errorResponse(new HttpError(500, 'internal', 'Something went wrong.'));
+    if (error instanceof HttpError && error.status < 500) return errorResponse(error);
+    const reference = crypto.randomUUID().slice(0, 8);
+    // Only which request it was and what went wrong, never a body or header: those carry tokens.
+    console.error(
+      'Server error',
+      reference,
+      request.method,
+      new URL(request.url).pathname,
+      error instanceof Error ? error.message : 'unknown',
+    );
+    return errorResponse(
+      error instanceof HttpError ? error : new HttpError(500, 'internal', 'Something went wrong.'),
+      reference,
+    );
   }
 }
 

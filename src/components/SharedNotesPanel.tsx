@@ -1,4 +1,5 @@
 import type { SharedStatus } from '../annotations/useSharedNotes';
+import { ErrorMessage } from './ErrorMessage';
 
 export interface SharedNotesPanelProps {
   status: SharedStatus;
@@ -27,9 +28,13 @@ export function SharedNotesPanel(props: SharedNotesPanelProps) {
   return (
     <section className="shared-notes" aria-label="Notes">
       {text && <h2 className="section-label">Notes</h2>}
-      <p role="status" className={props.status === 'error' ? 'alert' : 'muted'}>
-        {text}
-      </p>
+      {props.status === 'error' ? (
+        <ErrorMessage text={text} />
+      ) : (
+        <p role="status" className="muted">
+          {text}
+        </p>
+      )}
     </section>
   );
 }

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import type { MeResponse } from '../../shared/api';
 import type { SharedNotesApi } from '../annotations/useSharedNotes';
 import { sha256Hex } from '../books/hash';
+import { ErrorMessage } from '../components/ErrorMessage';
 import { ImportCopy } from '../components/ImportCopy';
+import { describeError } from '../errors';
 import { SingleColumnShell, type HeaderRenderer } from '../components/AppHeader';
 import type { ShelfBook } from '../domain/types';
 import type { LocalBookRepository, PreferencesRepository } from '../library/repositories';
@@ -12,7 +14,8 @@ import { ReaderView } from './ReaderView';
 
 type Gate =
   | { status: 'loading' }
-  | { status: 'missing' | 'mismatch' | 'error' }
+  | { status: 'missing' | 'mismatch' }
+  | { status: 'error'; message: string }
   | {
       status: 'ready';
       /** The hash the blob was verified against. */
@@ -77,8 +80,12 @@ export function OpenBook({
       .then((next) => {
         if (!cancelled) setGate(next);
       })
-      .catch(() => {
-        if (!cancelled) setGate({ status: 'error' });
+      .catch((cause: unknown) => {
+        const message = describeError(
+          cause,
+          'Could not read this book from the storage in this browser.',
+        );
+        if (!cancelled) setGate({ status: 'error', message });
       });
     return () => {
       cancelled = true;
@@ -122,11 +129,7 @@ export function OpenBook({
             notes are kept.
           </p>
         )}
-        {gate.status === 'error' && (
-          <p role="alert" className="alert">
-            Could not read this book from the storage in this browser.
-          </p>
-        )}
+        {gate.status === 'error' && <ErrorMessage text={gate.message} />}
         {(gate.status === 'missing' || gate.status === 'mismatch') && (
           <ImportCopy
             bookTitle={book.title}

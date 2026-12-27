@@ -8,6 +8,7 @@ import { MarginNotes } from '../components/MarginNotes';
 import { NotesSplitter } from '../components/NotesSplitter';
 import { RefreshNotes } from '../components/RefreshNotes';
 import type { HeaderRenderer } from '../components/AppHeader';
+import { ErrorMessage } from '../components/ErrorMessage';
 import { SharedNotesPanel } from '../components/SharedNotesPanel';
 import { TocList } from '../components/TocList';
 import { ReaderSettings } from '../components/ReaderSettings';
@@ -109,11 +110,7 @@ export function ReaderView({
           ) : (
             <p className="muted">Open an EPUB to see its chapters.</p>
           )}
-          {reader.navigationError && (
-            <p role="alert" className="alert">
-              {reader.navigationError}
-            </p>
-          )}
+          {reader.navigationError && <ErrorMessage text={reader.navigationError} />}
         </nav>
         <SharedNotesPanel
           status={shared.status}
@@ -123,11 +120,7 @@ export function ReaderView({
       </div>
 
       <main className="app-reader" aria-label="Reading surface">
-        {errorMessage && (
-          <p role="alert" className="alert">
-            {errorMessage}
-          </p>
-        )}
+        {errorMessage && <ErrorMessage text={errorMessage} />}
         {reader.status === 'loading' && <p className="muted">Opening book…</p>}
         <div ref={reader.containerRef} className="reader-host" aria-label="Book text" />
       </main>

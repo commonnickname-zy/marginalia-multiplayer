@@ -53,8 +53,10 @@ export function image(request: Request, bytes: Uint8Array, type: string, etag: s
   return new Response(bytes, { headers: { ...headers, 'Content-Type': type } });
 }
 
-export function errorResponse(error: HttpError): Response {
-  const body: ApiErrorBody = { error: { code: error.code, message: error.message } };
+export function errorResponse(error: HttpError, reference?: string): Response {
+  const body: ApiErrorBody = {
+    error: { code: error.code, message: error.message, ...(reference ? { reference } : {}) },
+  };
   return json(body, error.status, error.headers);
 }
 

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../../shared/api';
 import { isApiError, type ApiClient } from '../api/client';
+import { describeError } from '../errors';
 import { AuthorColorsProvider, AuthorName } from '../components/AuthorName';
 import { AppHeader, SingleColumnShell } from '../components/AppHeader';
 import { ColorPicker } from '../components/ColorPicker';
@@ -97,7 +98,7 @@ export function App({
     } catch (cause) {
       // An already-ended session is fine; anything else means the server still trusts this browser.
       if (!isApiError(cause, 'unauthenticated')) {
-        setNotice(isApiError(cause) ? cause.message : 'Could not sign out. Please try again.');
+        setNotice(describeError(cause, 'Could not sign out. Please try again.'));
         return;
       }
     }

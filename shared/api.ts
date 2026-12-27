@@ -267,7 +267,8 @@ export type ApiErrorCode =
   | 'internal';
 
 export interface ApiErrorBody {
-  error: { code: ApiErrorCode; message: string };
+  /** `reference` finds a fault (`internal`) in the server's log. */
+  error: { code: ApiErrorCode; message: string; reference?: string };
 }
 
 export const LIMITS = {

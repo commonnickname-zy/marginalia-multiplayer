@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS, plainText } from '../../shared/api';
-import { ApiError } from '../api/client';
 import { sha256Hex } from '../books/hash';
 import type { ShelfBook } from '../domain/types';
 import type { EpubMetadata } from '../reader/epubMetadata';
-import { ReaderError } from '../reader/ReaderAdapter';
+import { describeError } from '../errors';
 import type { LocalBookRepository, PreferencesRepository, ShelfRepository } from './repositories';
 import type { ShareThumbnail } from './thumbnails';
 
@@ -54,9 +53,6 @@ const fallbackTitle = (file: File) =>
     .slice(0, LIMITS.titleMax)
     .join('') || 'Untitled book';
 
-const failureMessage = (cause: unknown, fallback: string) =>
-  cause instanceof ReaderError || cause instanceof ApiError ? cause.message : fallback;
-
 export function useLibrary(services: LibraryServices): Library {
   const { shelf, localBooks, readMetadata } = services;
   const [entries, setEntries] = useState<ShelfEntry[]>([]);
@@ -88,7 +84,7 @@ export function useLibrary(services: LibraryServices): Library {
       setError(null);
     } catch (cause) {
       if (mounted.current) {
-        setError(failureMessage(cause, 'Could not read the shelf stored in this browser.'));
+        setError(describeError(cause, 'Could not read the shelf stored in this browser.'));
       }
     } finally {
       if (mounted.current) setLoading(false);
@@ -137,7 +133,7 @@ export function useLibrary(services: LibraryServices): Library {
         void offerThumbnail(book, file);
         return { status, book };
       } catch (cause) {
-        return { status: 'failed', message: failureMessage(cause, 'Could not add that file.') };
+        return { status: 'failed', message: describeError(cause, 'Could not add that file.') };
       }
     },
     [shelf, localBooks, readMetadata, refresh, offerThumbnail],

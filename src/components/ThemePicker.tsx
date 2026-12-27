@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { paletteOf } from '../theme/palette';
 import { loadThemeOrder, saveThemeOrder, sortThemes, type ThemeOrder } from '../theme/sortThemes';
 import { fetchThemes, type Theme } from '../theme/themes';
+import { describeError } from '../errors';
 import { Button } from './Button';
+import { ErrorMessage } from './ErrorMessage';
 import { HeaderPanel } from './HeaderPanel';
 import { themeIcon } from './icons';
 
@@ -28,7 +30,7 @@ export function ThemePicker(props: ThemePickerProps) {
 
 function ThemeList({ current, onChoose }: ThemePickerProps) {
   const [themes, setThemes] = useState<Theme[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [order, setOrder] = useState(loadThemeOrder);
   const sorted = useMemo(() => themes && sortThemes(themes, order), [themes, order]);
@@ -38,7 +40,7 @@ function ThemeList({ current, onChoose }: ThemePickerProps) {
 
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
+    setError(null);
     fetchThemes()
       .then((list) => {
         if (cancelled) return;
@@ -48,8 +50,8 @@ function ThemeList({ current, onChoose }: ThemePickerProps) {
         const fresh = list.find(({ id }) => id === kept?.id);
         if (fresh && JSON.stringify(fresh) !== JSON.stringify(kept)) latest.current.onChoose(fresh);
       })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(describeError(cause, 'Could not load the other themes.'));
       });
     return () => {
       cancelled = true;
@@ -99,15 +101,15 @@ function ThemeList({ current, onChoose }: ThemePickerProps) {
         <div className="themes">
           <ThemeOption theme={null} checked={current === null} onChoose={onChoose} />
         </div>
-        {failed && (
-          <div role="alert" className="alert themes__failed">
-            Could not load the other themes.{' '}
+        {error && (
+          <div className="themes__failed">
+            <ErrorMessage text={error} />
             <Button variant="quiet" onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </Button>
           </div>
         )}
-        {!themes && !failed && <p className="muted">Loading themes…</p>}
+        {!themes && !error && <p className="muted">Loading themes…</p>}
         {themes && (
           <>
             {group('light', 'Light')}

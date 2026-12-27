@@ -1,5 +1,6 @@
 import { NOTE_IMAGE, type ImageUpload } from '../../shared/api';
 import type { NoteImage } from '../domain/types';
+import { ReadableError } from '../errors';
 
 const KB = NOTE_IMAGE.maxBytes / 1024;
 const [PNG, JPEG] = NOTE_IMAGE.types;
@@ -12,7 +13,7 @@ function draw(bitmap: ImageBitmap, scale: number, background: boolean): HTMLCanv
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('This browser could not redraw the picture.');
+  if (!context) throw new ReadableError('This browser could not redraw the picture.');
   if (background) {
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -29,9 +30,12 @@ function draw(bitmap: ImageBitmap, scale: number, background: boolean): HTMLCanv
  * smaller until it fits. Throws a message fit to show the writer.
  */
 export async function preparePicture(file: Blob): Promise<NoteImage> {
-  if (file.type === 'image/gif') throw new Error('GIFs cannot be added yet, only still pictures.');
-  const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error('This picture could not be read. PNG, JPEG and WebP work.');
+  if (file.type === 'image/gif')
+    throw new ReadableError('GIFs cannot be added yet, only still pictures.');
+  const bitmap = await createImageBitmap(file).catch((cause: unknown) => {
+    throw new ReadableError('This picture could not be read. PNG, JPEG and WebP work.', undefined, {
+      cause,
+    });
   });
   try {
     const finish = (canvas: HTMLCanvasElement, blob: Blob): NoteImage => ({
@@ -52,7 +56,7 @@ export async function preparePicture(file: Blob): Promise<NoteImage> {
         if (jpeg && jpeg.size <= NOTE_IMAGE.maxBytes) return finish(canvas, jpeg);
       }
     }
-    throw new Error(`This picture could not be made smaller than ${KB} KB.`);
+    throw new ReadableError(`This picture could not be made smaller than ${KB} KB.`);
   } finally {
     bitmap.close();
   }
@@ -71,7 +75,8 @@ const toBase64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
-    reader.onerror = () => reject(new Error('A picture could not be read.'));
+    reader.onerror = () =>
+      reject(new ReadableError('A picture could not be read.', undefined, { cause: reader.error }));
     reader.readAsDataURL(blob);
   });
 

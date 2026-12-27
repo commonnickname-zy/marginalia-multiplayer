@@ -1,4 +1,5 @@
 import type { ReaderPreferences } from '../domain/types';
+import { ReadableError } from '../errors';
 
 export type { ReaderPreferences };
 
@@ -33,11 +34,11 @@ export interface TocEntry {
 
 export type ReaderErrorCode = 'corrupt' | 'not-open';
 
-export class ReaderError extends Error {
+export class ReaderError extends ReadableError {
   readonly code: ReaderErrorCode;
 
   constructor(code: ReaderErrorCode, message: string, options?: ErrorOptions) {
-    super(message, options);
+    super(message, undefined, options);
     this.name = 'ReaderError';
     this.code = code;
   }

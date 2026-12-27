@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react';
+import { ErrorMessage } from './ErrorMessage';
 import { IconButton } from './IconButton';
 import { addIcon, backIcon } from './icons';
 
@@ -94,11 +95,7 @@ export function SingleColumnShell({
     <div className="app-shell app-shell--single">
       {header}
       <main className="app-single">
-        {notice && (
-          <p role="alert" className="alert">
-            {notice}
-          </p>
-        )}
+        {notice && <ErrorMessage text={notice} />}
         {children}
       </main>
       {footer}
