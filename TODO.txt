@@ -1,5 +1,8 @@
-- "The server sent an unexpected reply" - what reply? show more info
 - vertical/horizontal header adjustments
 
 - managing bookshelves?
 - new comments notifications
+
+- sign out needs confirmation window
+
+- in the header, move "Signed in as X" immediately to the left of the signout button.
